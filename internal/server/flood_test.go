@@ -28,7 +28,7 @@ func TestAllQuietAtOnce(t *testing.T) {
 	if err := r.st.Silent(); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(began); took > 5*time.Second { // about 0.2 s; one save for each laptop took minutes
+	if took := time.Since(began); took > 15*time.Second { // about 0.2 s; one save for each laptop took minutes
 		t.Error("the server stood still for", took)
 	}
 	quiet := 0

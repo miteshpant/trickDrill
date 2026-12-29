@@ -35,7 +35,7 @@ type Person struct {
 	Team     string `json:"team,omitempty"`
 	Blocked  bool   `json:"blocked,omitempty"`
 	Barred   bool   `json:"barred,omitempty"` // a person shut them out here; the directory cannot undo that
-	ID       string `json:"id,omitempty"` // for the company's directory
+	ID       string `json:"id,omitempty"`     // for the company's directory
 	UserName string `json:"user_name,omitempty"`
 	External string `json:"external,omitempty"`
 }
@@ -378,6 +378,9 @@ func (s *Store) Erase(who, name string) (findings, laptops int, err error) {
 		return 0, 0, err
 	}
 	if err := s.findings.empty(marks); err != nil {
+		return 0, 0, err
+	}
+	if err := s.eraseCopies(name, ids); err != nil {
 		return 0, 0, err
 	}
 	s.recs = slices.Clone(s.recs) // a page may be reading the old list

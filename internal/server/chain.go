@@ -146,23 +146,48 @@ func (c *chain) add(recs ...any) error {
 	return err
 }
 
+// eachLine reads a file line by line, without the ends.
+func eachLine(path string, do func(line []byte) error) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<16)
+	for {
+		line, err := r.ReadBytes('\n')
+		if err == io.EOF {
+			return nil // one without an end was never acknowledged
+		}
+		if err != nil {
+			return err
+		}
+		if err := do(line[:len(line)-1]); err != nil {
+			return err
+		}
+	}
+}
+
 // marks finds the places of some entries.
 func (c *chain) marks(chosen map[int]bool) ([]Mark, error) {
-	b, err := os.ReadFile(c.path)
-	if err != nil {
-		return nil, err
+	if len(chosen) == 0 {
+		return nil, nil
 	}
 	var out []Mark
 	n := c.base.Count
-	for line := range bytes.Lines(b) {
+	err := eachLine(c.path, func(line []byte) error {
 		if n++; !chosen[n] {
-			continue
+			return nil
 		}
 		var l link
 		if err := json.Unmarshal(line, &l); err != nil {
-			return nil, err
+			return err
 		}
 		out = append(out, Mark{n, l.Chain})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(out) != len(chosen) {
 		return nil, errors.New("not every entry is in the file")
@@ -180,25 +205,53 @@ func (c *chain) empty(marks []Mark) error {
 	for _, m := range marks {
 		at[m.Count] = m.Hash
 	}
-	b, err := os.ReadFile(c.path)
+	n := c.base.Count
+	t, err := rewrite(c.path, func(line []byte) []byte {
+		if n++; at[n] != "" {
+			return []byte(`{"chain":"` + at[n] + `","gone":true}`)
+		}
+		return line
+	})
 	if err != nil {
 		return err
 	}
-	var out bytes.Buffer
-	n := c.base.Count
-	for line := range bytes.Lines(b) {
-		if n++; at[n] != "" {
-			out.WriteString(`{"chain":"` + at[n] + `","gone":true}` + "\n")
-			continue
-		}
-		out.Write(line)
-	}
-	return c.replace(out.Bytes())
+	return c.take(t)
 }
 
-// replace swaps the whole file.
-func (c *chain) replace(b []byte) error {
-	if err := state.WriteFile(c.path, b); err != nil {
+// rewrite copies a file line by line into a new one beside it.
+func rewrite(path string, change func([]byte) []byte) (*os.File, error) {
+	t, err := os.CreateTemp(filepath.Dir(path), "state-*") // mode 0600
+	if err != nil {
+		return nil, err
+	}
+	w := bufio.NewWriterSize(t, 1<<16)
+	err = eachLine(path, func(line []byte) error {
+		w.Write(change(line))
+		return w.WriteByte('\n')
+	})
+	if err = errors.Join(err, w.Flush()); err != nil {
+		discard(t)
+		return nil, err
+	}
+	return t, nil
+}
+
+func discard(t *os.File) {
+	t.Close()
+	os.Remove(t.Name())
+}
+
+// take puts a new file in the place of the chain's.
+func (c *chain) take(t *os.File) error {
+	err := t.Sync()
+	if e := t.Close(); err == nil { // Windows renames no open file
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(t.Name(), c.path)
+	}
+	if err != nil {
+		os.Remove(t.Name())
 		return err
 	}
 	f, err := os.OpenFile(c.path, os.O_RDWR, 0o600)
@@ -214,32 +267,80 @@ func (c *chain) replace(b []byte) error {
 	return nil
 }
 
-// drop deletes the first n lines and returns where the file then begins. The
-// rest keeps its hashes. save must record that place before the file changes.
-func (c *chain) drop(n int, save func(Mark) error) error {
-	b, err := os.ReadFile(c.path)
+// shorter is a copy of a chain's file without its first lines.
+type shorter struct {
+	of   *os.File // the file that was copied
+	t    *os.File
+	base Mark  // where the copy begins
+	upTo int64 // how much of the file was copied
+}
+
+// without makes such a copy. This takes long with many findings, so it needs no
+// lock: lines are only ever added, and a file that was replaced is another one.
+// size is how long the file was under the lock; what comes after may be half written.
+func without(path string, of *os.File, base Mark, n int, size int64) (s shorter, err error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return s, err
 	}
-	base := c.base
+	defer f.Close()
+	s = shorter{of: of, base: base}
+	r := bufio.NewReaderSize(f, 1<<16)
 	for range n {
-		i := bytes.IndexByte(b, '\n')
-		if i < 0 {
-			return errors.New("fewer lines than expected")
+		line, err := r.ReadBytes('\n')
+		if err != nil {
+			return s, errors.New("fewer lines than expected")
 		}
 		var l link
-		if err := json.Unmarshal(b[:i], &l); err != nil {
-			return err
+		if err := json.Unmarshal(line, &l); err != nil {
+			return s, err
 		}
-		base, b = Mark{base.Count + 1, l.Chain}, b[i+1:]
+		s.base, s.upTo = Mark{s.base.Count + 1, l.Chain}, s.upTo+int64(len(line))
 	}
-	if err := save(base); err != nil {
+	if s.t, err = os.CreateTemp(filepath.Dir(path), "state-*"); err != nil {
+		return s, err
+	}
+	_, err = f.Seek(s.upTo, io.SeekStart)
+	if err == nil {
+		_, err = io.CopyN(s.t, f, size-s.upTo)
+	}
+	if err == nil {
+		err = s.t.Sync() // what is left for later is little
+	}
+	if s.upTo = size; err != nil {
+		discard(s.t)
+	}
+	return s, err
+}
+
+var errReplaced = errors.New("the file was replaced meanwhile")
+
+// drop puts the copy in the place of the file, with what was added since. save
+// must record where it then begins before the file changes.
+func (c *chain) drop(s shorter, save func(Mark) error) error {
+	fail := func(err error) error { discard(s.t); return err }
+	if c.f != s.of {
+		return fail(errReplaced)
+	}
+	f, err := os.Open(c.path)
+	if err != nil {
+		return fail(err)
+	}
+	_, err = f.Seek(s.upTo, io.SeekStart)
+	if err == nil {
+		_, err = io.Copy(s.t, f)
+	}
+	f.Close()
+	if err == nil {
+		err = save(s.base)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	if err := c.take(s.t); err != nil {
 		return err
 	}
-	if err := c.replace(b); err != nil {
-		return err
-	}
-	c.base = base
+	c.base = s.base
 	return nil
 }
 

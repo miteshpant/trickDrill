@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"maps"
 	"net/netip"
@@ -115,7 +116,8 @@ type Store struct {
 	incsOf   map[string][]string // by laptop, the oldest first
 	alerts   map[string]int      // of today, by laptop
 	alertDay string
-	link     string // of the page, for alerts
+	forgot   time.Time // when old findings were last looked for
+	link     string    // of the page, for alerts
 }
 
 const codeLife = 24 * time.Hour
@@ -363,7 +365,7 @@ func (s *Store) AcceptHistory() error {
 	}
 	why, first := s.m.Broken, s.findings.base.Count
 	redo := func(c *chain, recs []any) error {
-		os.Rename(c.path, c.path+".changed-"+s.now().UTC().Format("20060102-150405"))
+		os.Rename(c.path, c.path+".changed-"+s.now().UTC().Format(copyTime))
 		n, _, err := openChain(c.path, Mark{Count: max(c.head.Count, known(c, s))}, Mark{}, nil, func([]byte) error { return nil })
 		if err != nil {
 			return err
@@ -836,35 +838,56 @@ func (s *Store) unapproved(l *Laptop) []string {
 }
 
 // Forget deletes findings older than this many days, and laptops that were
-// removed that long ago.
+// removed that long ago. Call it as often as you like: it looks once an hour,
+// since each time the file is written anew.
 func (s *Store) Forget(days int) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	old := s.now().AddDate(0, 0, -days)
-	n := 0 // they are in the order they came in
-	for n < len(s.recs) && s.recs[n].Received.Before(old) {
-		n++
+	now := s.now()
+	if s.forgot.After(now.Add(-time.Hour)) && !s.forgot.After(now) {
+		s.mu.Unlock()
+		return nil
 	}
-	if n > 0 && s.m.Broken == "" {
-		if err := s.findings.drop(n, func(m Mark) error {
+	old := now.AddDate(0, 0, -days)
+	n := s.due(old)
+	path, of, base := s.findings.path, s.findings.f, s.findings.base
+	size, err := of.Seek(0, io.SeekEnd)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := s.forgetCopies(old); err != nil {
+		return err
+	}
+	var cut shorter
+	if n > 0 {
+		var err error
+		if cut, err = without(path, of, base, n, size); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n > 0 {
+		if err := s.findings.drop(cut, func(m Mark) error {
 			if err := s.note(Action{Time: s.now().UTC(), Who: "TrickDrill", What: fmt.Sprintf("deleted %d findings older than %d days", n, days), Begins: &m}); err != nil {
 				return err
 			}
 			s.m.Base = m
 			return s.save()
-		}); err != nil {
+		}); errors.Is(err, errReplaced) {
+			return nil // someone was erased meanwhile; the next time
+		} else if err != nil {
 			return err
 		}
-		s.recs = slices.Clone(s.recs[n:])
-		s.have = map[string]bool{}
-		for _, r := range s.recs {
-			if r.Laptop == "" {
-				continue
+		for _, r := range s.recs[:n] {
+			if r.Laptop != "" {
+				delete(s.have, r.Laptop+"/"+r.ID)
 			}
-			s.have[r.Laptop+"/"+r.ID] = true
 		}
+		s.recs = slices.Clone(s.recs[n:])
 		s.regroup()
 	}
+	s.forgot = now
 	gone := false
 	for id, l := range s.m.Laptops {
 		if l.Removed && l.Seen.Before(old) {
@@ -875,6 +898,75 @@ func (s *Store) Forget(days int) error {
 	}
 	if gone {
 		return s.save()
+	}
+	return nil
+}
+
+// due counts the findings that came before old. They are in the order they came
+// in. A history that someone changed stays as it is until a person has looked.
+func (s *Store) due(old time.Time) int {
+	n := 0
+	for s.m.Broken == "" && n < len(s.recs) && s.recs[n].Received.Before(old) {
+		n++
+	}
+	return n
+}
+
+// copies are the files that AcceptHistory put aside, as they were found. They
+// show what was changed, and they hold names like the history itself.
+func (s *Store) copies() []string {
+	fs, _ := filepath.Glob(filepath.Join(s.dir, "*.jsonl.changed-*"))
+	return fs
+}
+
+// forgetCopies deletes those that are as old as findings may become.
+func (s *Store) forgetCopies(old time.Time) error {
+	for _, p := range s.copies() {
+		_, at, _ := strings.Cut(filepath.Base(p), ".changed-")
+		if t, err := time.Parse(copyTime, at); err == nil && t.Before(old) {
+			if err := s.Did("TrickDrill", "deleted "+filepath.Base(p)+", kept since the changed history was accepted"); err != nil {
+				return err
+			}
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+const copyTime = "20060102-150405"
+
+// eraseCopies empties the lines there that are about one person or their
+// laptops, by their numbers. A line that cannot be read goes if it holds the name.
+func (s *Store) eraseCopies(name string, ids []string) error {
+	low := bytes.ToLower([]byte(same(name)))
+	for _, p := range s.copies() {
+		if strings.HasPrefix(filepath.Base(p), "actions.") {
+			continue // the actions themselves keep whom they are about
+		}
+		t, err := rewrite(p, func(line []byte) []byte {
+			var l link
+			var r Record
+			if json.Unmarshal(line, &l) == nil && json.Unmarshal(l.Rec, &r) == nil {
+				if same(r.Owner) != same(name) && !slices.Contains(ids, r.Laptop) && !bytes.Contains(bytes.ToLower(line), low) {
+					return line
+				}
+			} else if !bytes.Contains(bytes.ToLower(line), low) {
+				return line
+			}
+			return []byte(`{"gone":true}`)
+		})
+		if err != nil {
+			return err
+		}
+		if err = errors.Join(t.Sync(), t.Close()); err == nil {
+			err = os.Rename(t.Name(), p)
+		}
+		if err != nil {
+			os.Remove(t.Name())
+			return err
+		}
 	}
 	return nil
 }
