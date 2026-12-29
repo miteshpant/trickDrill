@@ -54,6 +54,7 @@ func (f *fake) tracker() *Tracker {
 	t := New()
 	t.list = func() (map[int]proc.P, error) { return f.ps, nil }
 	t.env = func([]int) map[int][]string { return f.env }
+	t.dns = func() map[netip.Addr]bool { return parseResolv("nameserver 8.8.8.8") }
 	t.sock = func(ids []int) ([]Socket, error) {
 		var out []Socket
 		for _, s := range f.socks {
@@ -177,5 +178,22 @@ func TestUnlisted(t *testing.T) {
 		if len(es) != 1 || es[0].Program != "curl" || es[0].Agent != c.want {
 			t.Errorf("%s: child: %+v", name, es)
 		}
+	}
+}
+
+// Data can leave through the port for name lookups, too.
+func TestOnlyRealNameServersAreLeftOut(t *testing.T) {
+	f := &fake{ps: map[int]proc.P{2: p(2, 1, "a", "claude")}, socks: []Socket{
+		out(2, "9.9.9.9:53"), out(2, "10.1.1.1:53"), out(2, "100.100.100.100:53"), out(2, "[fd00::1]:53"), out(2, "203.0.113.7:53"), out(2, "[2001:db8::7]:53")}}
+	tr := f.tracker()
+	tr.dns = func() map[netip.Addr]bool {
+		return parseResolv("# nameserver 203.0.113.7\nnameserver 9.9.9.9\nnameserver\nnameserver nonsense\noptions x\n")
+	}
+	got := ""
+	for _, e := range step(t, tr) {
+		got += e.Addr.String() + " "
+	}
+	if got != "203.0.113.7:53 [2001:db8::7]:53 " {
+		t.Error(got)
 	}
 }

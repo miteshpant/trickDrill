@@ -39,6 +39,7 @@ type Tracker struct {
 	env  func(pids []int) map[int][]string
 	sock func([]int) ([]Socket, error)
 	sign map[string]string // by proc key
+	dns  func() map[netip.Addr]bool
 }
 
 // acts is what a program that is no known agent was seen doing.
@@ -50,7 +51,7 @@ func (a *acts) agent() bool { return a.shell && (a.model || a.hint && a.out) }
 
 // New makes a tracker for this computer.
 func New() *Tracker {
-	return &Tracker{who: map[string]Who{}, acts: map[string]*acts{}, open: map[string]bool{}, sign: map[string]string{}, list: proc.List, env: proc.Env, sock: Sockets}
+	return &Tracker{who: map[string]Who{}, acts: map[string]*acts{}, open: map[string]bool{}, sign: map[string]string{}, list: proc.List, env: proc.Env, sock: Sockets, dns: nameServers()}
 }
 
 // Only makes a tracker that sees just these programs' sockets, for tests.
@@ -190,7 +191,7 @@ func (t *Tracker) unlisted(ps map[int]proc.P, who map[int]Who) []Event {
 		a := t.acts[ps[s.PID].Key()]
 		if s.Remote.Addr().IsLoopback() {
 			a.model = a.model || modelPorts[s.Remote.Port()]
-		} else if s.Remote.Port() != 53 {
+		} else if s.Remote.Port() != 53 || !t.resolver(s.Remote.Addr()) {
 			a.out = true
 		}
 	}
@@ -209,6 +210,39 @@ func (t *Tracker) unlisted(ps map[int]proc.P, who map[int]Who) []Event {
 		out = append(out, Event{Who: w, Program: p.Program(), Dir: Unlisted})
 	}
 	return out
+}
+
+// resolver says whether names are looked up there: at a server that this system
+// uses, or one in a private network. Data can leave through the same port, so
+// any other address is shown.
+func (t *Tracker) resolver(a netip.Addr) bool {
+	a = a.Unmap()
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || netip.MustParsePrefix("100.64.0.0/10").Contains(a) || t.dns()[a]
+}
+
+// nameServers reads the system's own list, again each minute.
+func nameServers() func() map[netip.Addr]bool {
+	var at time.Time
+	var is map[netip.Addr]bool
+	return func() map[netip.Addr]bool {
+		if is == nil || time.Since(at) > time.Minute {
+			b, _ := os.ReadFile("/etc/resolv.conf")
+			at, is = time.Now(), parseResolv(string(b))
+		}
+		return is
+	}
+}
+
+func parseResolv(s string) map[netip.Addr]bool {
+	is := map[netip.Addr]bool{}
+	for _, line := range strings.Split(s, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "nameserver" {
+			if a, err := netip.ParseAddr(f[1]); err == nil {
+				is[a.Unmap().WithZone("")] = true
+			}
+		}
+	}
+	return is
 }
 
 // Step looks once and returns what was not open the last time.
@@ -238,7 +272,7 @@ func (t *Tracker) Step() ([]Event, error) {
 		e := Event{Who: who[s.PID], Program: p.Program(), Dir: s.Dir, Addr: s.Remote}
 		if s.Dir == Listen {
 			e.Addr = s.Local
-		} else if s.Dir == Out && s.Remote.Port() == 53 {
+		} else if s.Dir == Out && s.Remote.Port() == 53 && t.resolver(s.Remote.Addr()) {
 			continue // looking up a name
 		} else if s.Remote.Addr().IsLoopback() || s.Local.Addr() == s.Remote.Addr() {
 			continue // talking to this same machine
