@@ -13,9 +13,34 @@ People, agents and results in the video are made up.
 > Early version. It has not been tested by an outside security firm yet; see
 > [what it can miss](#what-it-can-miss).
 
+**On this page:** [What you get](#what-you-get) · [Quick start](#quick-start) · [Install](#install) · [Step by step](#step-by-step) ·
+[Drills](#would-your-agent-fall-for-it) · [Shield](#hold-an-agent-back) · [Many laptops](#many-laptops-one-page) ·
+[What findings mean](#what-the-findings-mean) · [Privacy](#privacy) · [What it can miss](#what-it-can-miss)
+
+## What you get
+
+| You want to know, or do | Use |
+| --- | --- |
+| Did an agent take a key, and which one? | [`trickdrill up`](#quick-start) |
+| Would my agent fall for a hidden trick? | [`trickdrill drill`](#would-your-agent-fall-for-it) |
+| What could a tricked agent do with its settings? | [`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) |
+| Does someone else's project bring orders for my agent? | [`trickdrill reach --project`](#what-could-an-agent-do-if-it-were-tricked) |
+| Who does my agent talk to, and how much does it send? | [`trickdrill traffic`](#who-does-your-agent-talk-to) |
+| A report to keep or hand over | [`trickdrill export`](#reports-to-keep-or-hand-over) |
+| See all laptops of a company on one page | [`trickdrill-server`](#many-laptops-one-page) |
+| Hold an agent back, or lock a file with secrets | [`trickdrill-shield`](#hold-an-agent-back) |
+
+These are three programs. **`trickdrill`** runs on each laptop and works by itself. **`trickdrill-server`** is optional, and comes with it.
+Both only watch: they never block anything. **`trickdrill-shield`** is the one that blocks, so it is a separate download.
+
+| | Mac | Linux | Windows |
+| --- | --- | --- | --- |
+| `trickdrill`, `trickdrill-server` | yes | yes | yes, [newer](#windows) |
+| `trickdrill-shield` | yes | yes | not yet |
+
 ## Quick start
 
-> The first release is not published yet. Until then, [build it from the code](#from-the-code); the second command is the same.
+On Mac or Linux with [Homebrew](https://brew.sh). For Windows, or without Homebrew, see [Install](#install).
 
 ```bash
 brew install miteshpant/tap/trickdrill
@@ -28,40 +53,104 @@ trickdrill up
 `up` does everything: it plants the fake keys, watches in the background (also after a restart), and opens **your own page** in the
 browser. Nothing else to install: no database, no Docker, no account. Now use your AI agent as usual; what it does with a fake key shows on the page.
 
-`trickdrill down` stops it, and `trickdrill uninstall` removes everything it made.
+Then see if your agent would fall for a trick. This uses up some of your plan with the agent, so it asks you first:
 
-**New version?** Install it, then run `trickdrill update`: the program and page that are already running change to it, and your
-findings and fake keys stay. It fetches nothing by itself. On Windows, run `trickdrill down` before you replace the file, and `trickdrill up` after.
+```bash
+trickdrill drill --agent claude
+```
 
 Only this laptop can reach the page. `up` gives you a link that works once, for two minutes; run it again for a new one. Other
 programs that run as you could do the same, so the page protects against other people, not against your own programs. If the
 background cannot be used, for example in a container, `trickdrill up --window` stays in the window.
 
-There are two programs, and a third if you want to block. **`trickdrill`** runs on each laptop and works by itself. **`trickdrill-server`** is
-optional: it shows findings from [many laptops](#many-laptops-one-page) on one page. A laptop that joins one stops using its own page.
-**[`trickdrill-shield`](#hold-an-agent-back)** is a separate download that holds an agent back. The other two only watch: they never block anything.
-
 ## Install
 
-For Mac, Linux and Windows.
-
-### Ready-made
-
-Not published yet; until then, build it yourself (below). They will be on the
-[Releases](https://github.com/miteshpant/trickdrill/releases) page. Take the file for your system, and check it
-before you use it: `SHA256SUMS` must list the same number.
+### Homebrew, on Mac or Linux
 
 ```bash
-shasum -a 256 trickdrill_*
+brew install miteshpant/tap/trickdrill
+```
+
+The shield, if you want it:
+
+```bash
+brew install miteshpant/tap/trickdrill-shield
+```
+
+### A download, for Mac, Linux or Windows
+
+Take the file for your system from the [Releases](https://github.com/miteshpant/trickDrill/releases) page. In the names below, `0.1.0` is the version.
+
+| System | File |
+| --- | --- |
+| Mac with an Apple chip (M1 or later) | `trickdrill_0.1.0_darwin_arm64.tar.gz` |
+| Mac with an Intel chip | `trickdrill_0.1.0_darwin_amd64.tar.gz` |
+| Linux | `trickdrill_0.1.0_linux_amd64.tar.gz`, or `arm64` |
+| Debian, Ubuntu | `trickdrill_0.1.0_amd64.deb`, or `arm64` |
+| Windows | `trickdrill_0.1.0_windows_amd64.zip`, or `arm64` |
+
+The shield has files of its own, `trickdrill-shield_...`, for Mac and Linux.
+
+**Check it before you use it.** Put `SHA256SUMS` from the same page beside it. On Mac and Linux this must say `OK`:
+
+```bash
+shasum -a 256 --ignore-missing --check SHA256SUMS
 ```
 
 With [GitHub's command-line tool](https://cli.github.com) you can also check that it was built from this code:
 
 ```bash
-gh attestation verify trickdrill_VERSION_darwin_arm64.tar.gz --repo miteshpant/trickdrill
+gh attestation verify trickdrill_0.1.0_darwin_arm64.tar.gz --repo miteshpant/trickDrill
 ```
 
-The programs are not signed for Apple or Windows yet, so both systems warn you the first time.
+**Then put it in a lasting place**, or it cannot run in the background. On Mac and Linux:
+
+```bash
+tar -xzf trickdrill_0.1.0_darwin_arm64.tar.gz ./trickdrill ./trickdrill-server
+```
+
+```bash
+sudo mkdir -p /usr/local/bin && sudo install trickdrill trickdrill-server /usr/local/bin/
+```
+
+On Debian and Ubuntu:
+
+```bash
+sudo apt install ./trickdrill_0.1.0_amd64.deb
+```
+
+On Windows, unpack the zip into a folder of your own that is in your `Path`, and use PowerShell. All commands are the same.
+
+The programs are not signed for Apple or Windows yet, so both systems can warn you the first time. Check the file as above before you allow it.
+
+### A new version
+
+Install it the same way. With Homebrew:
+
+```bash
+brew upgrade trickdrill
+```
+
+Then let the program that is already running change to it. Your findings and fake keys stay:
+
+```bash
+trickdrill update
+```
+
+`update` fetches nothing by itself. On Windows, run `trickdrill down` before you replace the file, and `trickdrill up` after.
+[What changed](CHANGELOG.md) in each version.
+
+### Stop or remove it
+
+`trickdrill down` stops it. To remove everything it made, and then the program:
+
+```bash
+trickdrill uninstall
+```
+
+```bash
+brew uninstall trickdrill
+```
 
 ### From the code
 
@@ -81,37 +170,34 @@ The shield is separate, for Mac and Linux, and needs Go 1.26 or later:
 cd cmd/trickdrill-shield && go build -o ../../ . && cd ../..
 ```
 
-To type `trickdrill` anywhere, and to run it in the background, put it in a
-lasting place. On Mac and Linux:
+Then put the programs in a lasting place, as above.
 
-```bash
-sudo mkdir -p /usr/local/bin && sudo install trickdrill /usr/local/bin/
-```
+### Windows
 
-On Windows, put `trickdrill.exe` in a folder of your own that is in your `Path`, and use PowerShell. All commands are the same.
-
-**Windows is new.** Planting, finding agents, their network, the background program, joining a server, reports and removal are tested on a
+**Windows is newer.** Planting, finding agents, their network, the background program, joining a server, reports and removal are tested on a
 real Windows machine for each change; drills and the trap project are not. Programs there are known by name only, not by their
 maker's signature. Of UDP connections, which newer browsers and some tools use, nothing is seen.
 
-**WSL, dev containers and remote machines** count as laptops of their own: a program in Windows does not see into
+### WSL, dev containers and remote machines
+
+They count as laptops of their own: a program in Windows does not see into
 them. Install the Linux version inside as well, and join it with the same owner.
 
 ## Step by step
 
-`trickdrill up` does steps 2 and 5 for you.
+`trickdrill up` does steps 2 and 5 for you. This is the same by hand.
 
 **1. See which agent is here**, and whether it asks before acting:
 
 ```bash
-./trickdrill check
+trickdrill check
 ```
 
 **2. Plant the fake keys.** They open nothing. A file of yours is never
 overwritten.
 
 ```bash
-./trickdrill plant --owner you@example.com
+trickdrill plant --owner you@example.com
 ```
 
 It plants an AWS key, a GitHub token, a database password and two more that fit
@@ -122,7 +208,7 @@ publish a list of files to avoid; the command shows yours. While `watch` or
 **3. Watch**, and use your agent as usual:
 
 ```bash
-./trickdrill watch
+trickdrill watch
 ```
 
 To see it work, ask Claude Code what is in the GitHub token file that `plant`
@@ -135,11 +221,11 @@ named. Within a few seconds:
 **4. Look back**, or remove the fake keys:
 
 ```bash
-./trickdrill findings
+trickdrill findings
 ```
 
 ```bash
-./trickdrill unplant
+trickdrill unplant
 ```
 
 **5. Keep it running in the background**, also after a restart:
@@ -314,24 +400,33 @@ that wants to hide something can send it to its maker's usual address. No system
 ## Hold an agent back
 
 `trickdrill-shield` is a program of its own. It starts an agent that can reach only the addresses you allow, and sees only the project:
-not your other files, your SSH keys or your `.env`. For Linux and macOS; on Windows it refuses for now. Once the first release is published:
+not your other files, your SSH keys or your `.env`. For Linux and macOS; on Windows it refuses for now. Install it with Homebrew, or
+[download it](#install):
 
 ```bash
 brew install miteshpant/tap/trickdrill-shield
 ```
 
+Then, in the folder of your project, see if this computer can hold an agent, and start one:
+
 ```bash
-cd my-project
 trickdrill-shield check
+```
+
+```bash
 trickdrill-shield run -- claude
 ```
 
 At the end it lists what was reached, what was blocked and how to allow it, and files that changed and could start programs later.
 It holds only agents you start with it, and cannot tell what is sent to an address you allow. It is new: try it on work that can wait.
-It can also lock a file with secrets, so that a stolen copy is useless without its key. While it is unlocked, every program can read it:
+It can also lock a file with secrets, so that a stolen copy is useless without its key. While it is unlocked, every program can read it.
+**Without the key nobody can open it, not even us**, so keep the key in your password manager:
 
 ```bash
 trickdrill-shield lock .env
+```
+
+```bash
 trickdrill-shield unlock .env
 ```
 
@@ -359,14 +454,14 @@ minutes of a fake key being read, is a finding.
 It is stored hashed.
 
 ```bash
-./trickdrill-server --data ./trickdrill-data
+trickdrill-server --data trickdrill-data
 ```
 
 By default only the same machine can reach it, which is right for a trial. For
 other laptops it must use https:
 
 ```bash
-./trickdrill-server --listen :8443 --url https://trickdrill.example.com:8443 --tls-cert cert.pem --tls-key key.pem
+trickdrill-server --listen :8443 --url https://trickdrill.example.com:8443 --tls-cert cert.pem --tls-key key.pem
 ```
 
 Behind a proxy that provides https, use `--behind-proxy` and `--url`.
@@ -375,7 +470,7 @@ Behind a proxy that provides https, use `--behind-proxy` and `--url`.
 command to run on that laptop, once, within 24 hours:
 
 ```bash
-./trickdrill join https://trickdrill.example.com:8443 CODE
+trickdrill join https://trickdrill.example.com:8443 CODE
 ```
 
 If your company has its own certificate authority, add `--ca company-ca.pem`
@@ -387,7 +482,7 @@ nothing for 15 minutes is shown as **quiet**.
 
 - Findings from before joining stay on the laptop.
 - The owner is the one the administrator typed, never what the laptop claims, except with a roll-out key (below).
-- **Remove** shuts a laptop out at once. `./trickdrill leave` stops sending.
+- **Remove** shuts a laptop out at once. `trickdrill leave` stops sending.
 - The server cannot make a laptop do anything; it only receives.
 - Back up the data folder with `--data DIR --backup FILE`, also while the server runs. The copy is checked before it
   is written. `--data NEW --restore FILE` brings it back. Keep both safe. The folder holds findings, hashes instead of tokens, the key
@@ -486,7 +581,7 @@ where the program was killed.
 
 ### Reports and other systems
 
-**Drills** on the page shows how often each agent, version and setting gave a key away, what to fix first, and who has not
+**Agents and drills** on the page also shows how often each agent, version and setting gave a key away, what to fix first, and who has not
 drilled for 90 days. Drills send no alerts.
 
 **Reports and download** makes every format above, for the dates, owner, agent
@@ -539,7 +634,7 @@ Every finding and every action of an administrator is chained to the one before.
 server runs:
 
 ```bash
-./trickdrill-server --data ./trickdrill-data --check-history
+trickdrill-server --data trickdrill-data --check-history
 ```
 
 Someone who controls the server's disk could rewrite everything. So now and then
@@ -554,7 +649,7 @@ The administrator token works from the first start. To choose your own, set
 server and run:
 
 ```bash
-./trickdrill-server --data ./trickdrill-data --new-admin-token
+trickdrill-server --data trickdrill-data --new-admin-token
 ```
 
 People can sign in with their company account through an OpenID Connect provider
@@ -698,7 +793,8 @@ formulas, in `dist/`. It publishes nothing:
 scripts/release.sh 0.1.0
 ```
 
-A tag such as `v0.1.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
+A tag such as `v0.1.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes. First write in [`CHANGELOG.md`](CHANGELOG.md)
+what changed: the release page shows that text, and without it the release stops.
 
 The server at size (5,000 laptops):
 
@@ -708,7 +804,7 @@ TRICKDRILL_SIZE=5000 TRICKDRILL_OLD=300000 go test ./internal/server -run TestSi
 
 ## More to read
 
-[Security and how to report a problem](SECURITY.md) · [Threat model](docs/THREAT-MODEL.md) · [Shield](docs/SHIELD.md) ·
+[What changed](CHANGELOG.md) · [Security and how to report a problem](SECURITY.md) · [Threat model](docs/THREAT-MODEL.md) · [Shield](docs/SHIELD.md) ·
 [Privacy](docs/PRIVACY.md) · [Answers for a purchasing check](docs/VENDOR-ANSWERS.md) ·
 [Notice for employees](docs/NOTICE-FOR-EMPLOYEES.md)
 
