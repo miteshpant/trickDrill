@@ -1,0 +1,29 @@
+# Each day: is what Homebrew hands out still what the newest release holds, and
+# was that built by this repository? If not, the run fails and GitHub writes to you.
+name: tap-check
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  compare:
+    if: ${{ github.repository_owner == 'miteshpant' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir out
+          git clone -q --depth 1 https://github.com/miteshpant/homebrew-tap.git tap
+          scripts/check-tap.sh out tap
+          for f in out/*.tar.gz; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" > /dev/null || { echo "$f was not built here"; exit 1; }
+          done

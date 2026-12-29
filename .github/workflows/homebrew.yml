@@ -1,6 +1,7 @@
 # When a person publishes a release, puts its formulas into miteshpant/homebrew-tap.
 # Skipped until the secret HOMEBREW_TAP_TOKEN exists: a fine-grained token with
 # write access to that one repository's contents, and nothing else.
+# tap-check.yml looks each day whether the tap still fits the release.
 name: homebrew
 on:
   release:
@@ -12,6 +13,7 @@ jobs:
     if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: homebrew # keep the secret there, and let only tags v* use it
     env:
       GH_TOKEN: ${{ github.token }}
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
