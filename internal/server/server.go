@@ -54,6 +54,8 @@ type Server struct {
 	Sending   *Sending // nil if nothing is sent by itself
 	Version   string
 	troubles  map[string]string
+	work      chan struct{}       // large files being made or checked
+	heads     map[string]imported // imported files that were checked
 	mu        sync.Mutex
 	sessions  map[string]session
 	seal      cipher.AEAD // for sign-ins that are under way
@@ -69,7 +71,7 @@ func New(s *Store, url string) *Server {
 	s.mu.Lock()
 	s.link = url
 	s.mu.Unlock()
-	return &Server{Store: s, URL: url, sessions: map[string]session{}, seal: newSeal(), hook: hookClient()}
+	return &Server{Store: s, URL: url, sessions: map[string]session{}, seal: newSeal(), hook: hookClient(), work: make(chan struct{}, 2)}
 }
 
 // Handler is everything it serves.

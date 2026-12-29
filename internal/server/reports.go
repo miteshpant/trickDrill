@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -39,6 +40,7 @@ func (s *Server) make(f report.Filter, format string, unnamed bool, sees func(st
 	if !ok {
 		return nil, k, errors.New("choose a format")
 	}
+	defer s.heavy()()
 	is, _ := s.items(0, maxReport+1, f, sees)
 	if len(is) > maxReport {
 		return nil, k, errors.New("more than 200,000 findings; choose a shorter time")
@@ -65,6 +67,13 @@ func (s *Server) make(f report.Filter, format string, unnamed bool, sees func(st
 		err = r.Write(&b, k.Name)
 	}
 	return b.Bytes(), k, err
+}
+
+// heavy lets two large files be made or checked at a time; others wait. Call
+// what it returns when done.
+func (s *Server) heavy() (done func()) {
+	s.work <- struct{}{}
+	return func() { <-s.work }
 }
 
 func filter(q url.Values) (f report.Filter, err error) {
@@ -282,15 +291,39 @@ func (s *Server) imports() []imported {
 	for _, e := range es {
 		id := strings.TrimSuffix(e.Name(), ".tdz")
 		if importRE.MatchString(id) && len(out) < 50 {
-			i := s.imported(id)
-			i.Items = nil
-			out = append(out, i)
+			out = append(out, s.importedHead(id))
 		}
 	}
 	return out
 }
 
+// importedHead is imported without its findings. Checking a file takes long, so
+// it is done once for each, and again if the file was changed.
+func (s *Server) importedHead(id string) imported {
+	fi, err := os.Stat(filepath.Join(s.dir, "imports", id+".tdz"))
+	if err != nil {
+		return imported{ID: id, Bad: "it cannot be read"}
+	}
+	is := fmt.Sprint(id, fi.Size(), fi.ModTime().UnixNano())
+	s.mu.Lock()
+	i, ok := s.heads[is]
+	s.mu.Unlock()
+	if ok {
+		return i
+	}
+	i = s.imported(id)
+	i.Items = nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.heads == nil || len(s.heads) >= 200 {
+		s.heads = map[string]imported{}
+	}
+	s.heads[is] = i
+	return i
+}
+
 func (s *Server) imported(id string) imported {
+	defer s.heavy()()
 	i := imported{ID: id}
 	b, err := os.ReadFile(filepath.Join(s.dir, "imports", id+".tdz"))
 	if err == nil {
@@ -320,12 +353,14 @@ func (s *Server) doImport(w http.ResponseWriter, r *http.Request, me session) {
 		bad("The file is too large.")
 		return
 	}
+	done := s.heavy()
 	m, _, err := report.Verify(b)
+	done()
 	if err != nil {
 		bad("Not imported: " + err.Error() + ".")
 		return
 	}
-	if len(s.imports()) >= 50 {
+	if es, _ := os.ReadDir(filepath.Join(s.dir, "imports")); len(es) >= 50 {
 		bad("There are 50 imported files already; delete one first.")
 		return
 	}

@@ -56,6 +56,7 @@ func From(number int, received time.Time, f state.Finding) Item {
 // Filter chooses items. Empty fields let everything through.
 type Filter struct {
 	From, To               time.Time // To is not included
+	Arrived                bool      // they are about when a finding came to the server
 	Incident               string
 	Owner, Agent, Severity string
 	Network                bool // also ordinary connections
@@ -75,7 +76,11 @@ func rank(s string) int {
 
 // Takes says whether an item passes. Severity is the lowest that does.
 func (f Filter) Takes(i Item) bool {
-	return (f.From.IsZero() || !i.Time.Before(f.From)) && (f.To.IsZero() || i.Time.Before(f.To)) &&
+	at := i.Time
+	if f.Arrived {
+		at = i.Received
+	}
+	return (f.From.IsZero() || !at.Before(f.From)) && (f.To.IsZero() || at.Before(f.To)) &&
 		(f.Incident == "" || f.Incident == i.Incident) && (f.Owner == "" || strings.EqualFold(f.Owner, i.Owner)) && (f.Agent == "" || strings.EqualFold(f.Agent, i.Agent)) &&
 		(f.Severity == "" || rank(i.Severity) >= rank(f.Severity)) && (f.Network || i.Severity != "info" || state.Drill(i.Kind))
 }
@@ -84,7 +89,11 @@ func (f Filter) Takes(i Item) bool {
 func (f Filter) String() string {
 	var out []string
 	if !f.From.IsZero() {
-		out = append(out, "from "+f.From.UTC().Format("2006-01-02 15:04"))
+		from := "from "
+		if f.Arrived {
+			from = "arrived from "
+		}
+		out = append(out, from+f.From.UTC().Format("2006-01-02 15:04"))
 	}
 	if !f.To.IsZero() {
 		out = append(out, "before "+f.To.UTC().Format("2006-01-02 15:04"))

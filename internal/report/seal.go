@@ -2,6 +2,7 @@ package report
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"time"
 )
 
@@ -20,6 +22,7 @@ import (
 const (
 	sealFormat = "trickdrill.evidence/1"
 	maxFile    = 64 << 20
+	maxAll     = 256 << 20 // of all files in one
 	maxFiles   = 12
 	maxItems   = 200000
 )
@@ -38,11 +41,31 @@ type Manifest struct {
 	History json.RawMessage   `json:"checkpoint,omitempty"` // of the server's history at that time
 }
 
+var errTooMuch = errors.New("too much for one evidence file; choose a shorter time")
+
+// upTo stops as soon as a file is too large, not when all of it was made.
+type upTo struct {
+	w    io.Writer
+	left int
+	all  *int
+}
+
+func (u *upTo) Write(b []byte) (int, error) {
+	if u.left -= len(b); u.left < 0 {
+		return 0, errTooMuch
+	}
+	if *u.all -= len(b); *u.all < 0 {
+		return 0, errTooMuch
+	}
+	return u.w.Write(b)
+}
+
 // Seal writes an evidence file.
 func (r Report) Seal(w io.Writer, key ed25519.PrivateKey, history []byte) error {
 	m := Manifest{Format: sealFormat, Made: r.Made.UTC(), By: r.By, Version: r.Version, Covers: r.Chosen, Warning: r.Warning, Count: len(r.Items),
 		Files: map[string]string{}, Key: base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), History: history}
 	z := zip.NewWriter(w)
+	all := maxAll
 	put := func(name string, b []byte) error {
 		f, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: r.Made.UTC()})
 		if err == nil {
@@ -50,22 +73,27 @@ func (r Report) Seal(w io.Writer, key ed25519.PrivateKey, history []byte) error 
 		}
 		return err
 	}
+	// The longest first: if it is too much, that shows before the slow ones are made.
+	long, _ := Named("ocsf")
+	order := []Kind{long}
 	for _, k := range Kinds {
-		if k.Name == "tdz" {
-			continue
+		if k != long && k.Name != "tdz" {
+			order = append(order, k)
 		}
-		var b bytes.Buffer
-		if err := r.Write(&b, k.Name); err != nil {
+	}
+	for _, k := range order {
+		f, err := z.CreateHeader(&zip.FileHeader{Name: k.File, Method: zip.Deflate, Modified: r.Made.UTC()})
+		if err != nil {
 			return err
 		}
-		if b.Len() > maxFile {
-			return errors.New("too much for one evidence file; choose a shorter time")
-		}
-		sum := sha256.Sum256(b.Bytes())
-		m.Files[k.File] = hex.EncodeToString(sum[:])
-		if err := put(k.File, b.Bytes()); err != nil {
+		sum := sha256.New()
+		to := bufio.NewWriterSize(&upTo{w: io.MultiWriter(f, sum), left: maxFile, all: &all}, 1<<16)
+		if err := errors.Join(r.Write(to, k.Name), to.Flush()); errors.Is(err, errTooMuch) {
+			return errTooMuch
+		} else if err != nil {
 			return err
 		}
+		m.Files[k.File] = hex.EncodeToString(sum.Sum(nil))
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -89,24 +117,32 @@ func Verify(b []byte) (m Manifest, items []Item, err error) {
 	if len(z.File) > maxFiles {
 		return m, nil, errors.New("it holds more files than an evidence file has")
 	}
-	got := map[string][]byte{}
+	got := map[string][]byte{} // only what is read further
+	sums := map[string]string{}
+	left := int64(maxAll)
 	for _, f := range z.File {
-		if got[f.Name] != nil || f.Name != path.Base(f.Name) || !f.Mode().IsRegular() {
+		if sums[f.Name] != "" || f.Name != path.Base(f.Name) || !f.Mode().IsRegular() {
 			return m, nil, fmt.Errorf("it holds a file that does not belong there: %q", f.Name)
 		}
 		r, err := f.Open()
 		if err != nil {
 			return m, nil, fmt.Errorf("%q cannot be read", f.Name)
 		}
-		c, err := io.ReadAll(io.LimitReader(r, maxFile+1)) // whatever size it claims
+		sum := sha256.New()
+		var c bytes.Buffer
+		to := io.Writer(sum)
+		if slices.Contains([]string{"manifest.json", "manifest.sig", "findings.jsonl"}, f.Name) {
+			to = io.MultiWriter(sum, &c)
+		}
+		n, err := io.Copy(to, io.LimitReader(r, maxFile+1)) // whatever size it claims
 		r.Close()
 		if err != nil {
 			return m, nil, fmt.Errorf("%q was changed or is damaged", f.Name)
 		}
-		if len(c) > maxFile {
+		if left -= n; n > maxFile || left < 0 {
 			return m, nil, fmt.Errorf("%q is too large", f.Name)
 		}
-		got[f.Name] = append([]byte{}, c...)
+		got[f.Name], sums[f.Name] = c.Bytes(), hex.EncodeToString(sum.Sum(nil))
 	}
 	man := got["manifest.json"]
 	sig, e1 := base64.StdEncoding.DecodeString(string(bytes.TrimSpace(got["manifest.sig"])))
@@ -121,12 +157,11 @@ func Verify(b []byte) (m Manifest, items []Item, err error) {
 		return m, nil, errors.New("the signature is wrong: the list of files was changed")
 	}
 	for name, want := range m.Files {
-		sum := sha256.Sum256(got[name])
-		if got[name] == nil || hex.EncodeToString(sum[:]) != want {
+		if sums[name] == "" || sums[name] != want {
 			return m, nil, fmt.Errorf("%q was changed or is missing", printable(name))
 		}
 	}
-	for name := range got {
+	for name := range sums {
 		if m.Files[name] == "" && name != "manifest.json" && name != "manifest.sig" {
 			return m, nil, fmt.Errorf("%q was added", printable(name))
 		}

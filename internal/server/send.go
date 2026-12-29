@@ -531,7 +531,7 @@ func (s *Server) scheduled(ctx context.Context, r *Scheduled) error {
 			d = x
 		}
 	}
-	b, k, err := s.make(report.Filter{From: from, To: to}, r.Format, r.WithoutNames, nil)
+	b, k, err := s.make(report.Filter{From: from, To: to, Arrived: true}, r.Format, r.WithoutNames, nil)
 	if err != nil {
 		return err
 	}
