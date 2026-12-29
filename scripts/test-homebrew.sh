@@ -4,7 +4,7 @@
 #   scripts/test-homebrew.sh dist/1.2.3
 set -euo pipefail
 out=$(cd "$1" && pwd); tap=trickdrill-test/local
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_REQUIRE_TAP_TRUST=1
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 brew tap-new --no-git "$tap" >/dev/null
 trap 'brew uninstall --force trickdrill trickdrill-shield >/dev/null 2>&1 || true; brew untap --force "$tap" >/dev/null 2>&1 || true' EXIT
 for p in trickdrill trickdrill-shield; do
