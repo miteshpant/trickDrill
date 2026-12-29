@@ -27,5 +27,5 @@ person can stop or fool the program under their own account. New ways are still 
 ## Checking a download
 
 Each release has a file `SHA256SUMS`, a parts list (`.spdx.json`), and a record from GitHub of which commit and
-build made it (GitHub makes these for public repositories). The README shows how to check. Builds are repeatable: with the same commit and Go version,
+build made it (GitHub makes these for public repositories). The server's Docker image is made from the same files and has such a record too. The README shows how to check. Builds are repeatable: with the same commit and Go version,
 `scripts/release.sh VERSION` on Linux gives the same files.

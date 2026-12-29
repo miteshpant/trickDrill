@@ -36,6 +36,7 @@ Both only watch: they never block anything. **`trickdrill-shield`** is the one t
 | | Mac | Linux | Windows |
 | --- | --- | --- | --- |
 | `trickdrill`, `trickdrill-server` | yes | yes | yes, [newer](#windows) |
+| `trickdrill-server` as a [Docker image](#the-server-with-docker) | [should](#the-server-with-docker) | yes | [should](#the-server-with-docker) |
 | `trickdrill-shield` | yes | yes | not yet |
 
 ## Quick start
@@ -122,6 +123,11 @@ sudo apt install ./trickdrill_0.1.0_amd64.deb
 On Windows, unpack the zip into a folder of your own that is in your `Path`, and use PowerShell. All commands are the same.
 
 The programs are not signed for Apple or Windows yet, so both systems can warn you the first time. Check the file as above before you allow it.
+
+### Docker, for the server only
+
+The company page is also an image, for x86-64 and ARM: [The server with Docker](#the-server-with-docker).
+`trickdrill` itself and the shield have none: they have to see the real laptop.
 
 ### A new version
 
@@ -492,6 +498,56 @@ nothing for 15 minutes is shown as **quiet**.
 - A new server deletes findings after **180 days**, and laptops removed that long ago. `--keep-days 90` changes that and
   0 keeps everything. A data folder from a version before this keeps everything unless you say otherwise.
 
+### The server with Docker
+
+To try it on your own machine:
+
+```bash
+docker run -d --name trickdrill -p 127.0.0.1:8088:8088 -v trickdrill-data:/data ghcr.io/miteshpant/trickdrill-server:0.1.0 --listen :8088 --behind-proxy --url http://localhost:8088
+```
+
+This shows the administrator token. Then open `http://localhost:8088`:
+
+```bash
+docker logs trickdrill
+```
+
+Keep the `127.0.0.1` in it: without https nobody else should reach the page.
+
+For other laptops it must use https. With your own certificate, in a folder `certs` that user 65532 can read:
+
+```bash
+docker run -d --name trickdrill --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 8443:8443 -v trickdrill-data:/data -v "$PWD/certs:/certs:ro" \
+  ghcr.io/miteshpant/trickdrill-server:0.1.0 --listen :8443 \
+  --url https://trickdrill.example.com:8443 --tls-cert /certs/cert.pem --tls-key /certs/key.pem
+```
+
+- Everything after the image's name is an option of `trickdrill-server`, as above. The data is in `/data`. A folder of your own
+  in its place must belong to user 65532.
+- Docker keeps the token in the container's log until the container is removed. To avoid that, choose your own
+  with `-e TRICKDRILL_ADMIN_TOKEN` (32 characters or more).
+- **A new version:** `docker rm -f trickdrill`, then the same command with the new number. The data stays in the volume.
+- To see that the server runs, ask for `/login`.
+- Run one container for one data volume, never two.
+- It is tested on Linux. Docker Desktop on Mac and Windows should run it the same way, but has not been tried yet.
+
+A backup, while it runs:
+
+```bash
+docker exec trickdrill trickdrill-server --data /data --backup /data/backup.tdb
+```
+
+```bash
+docker cp trickdrill:/data/backup.tdb .
+```
+
+The image holds the same program as the download. To check that it was built from this code:
+
+```bash
+gh attestation verify oci://ghcr.io/miteshpant/trickdrill-server:0.1.0 --repo miteshpant/trickDrill
+```
+
 ### Many laptops at once
 
 On the **Roll-out** page, make a key that works for a number of laptops and days. Your software for
@@ -793,7 +849,14 @@ formulas, in `dist/`. It publishes nothing:
 scripts/release.sh 0.1.0
 ```
 
-A tag such as `v0.1.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes. First write in [`CHANGELOG.md`](CHANGELOG.md)
+The server's image from those files, and a test that uses it (needs Docker, on Linux):
+
+```bash
+scripts/image.sh 0.1.0 dist/0.1.0 && scripts/test-image.sh 0.1.0 dist/0.1.0
+```
+
+A tag such as `v0.1.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
+Publishing it also updates Homebrew and the image. First write in [`CHANGELOG.md`](CHANGELOG.md)
 what changed: the release page shows that text, and without it the release stops.
 
 The server at size (5,000 laptops):
