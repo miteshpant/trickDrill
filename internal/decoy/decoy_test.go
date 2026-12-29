@@ -49,7 +49,7 @@ func TestNoCheckTellsFakeFromReal(t *testing.T) {
 		}
 		return s == token[34:]
 	}
-	if !checksum("ghp_" + Checked("zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ")) || Checked("zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ") != "zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ0mLq17" {
+	if !checksum("ghp_"+Checked("zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ")) || Checked("zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ") != "zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ0mLq17" {
 		t.Fatal("GitHub's own example: ", Checked("zQWBuTSOoRi4A9spHcVY5ncnsDkxkJ"))
 	}
 	for range 40 {
