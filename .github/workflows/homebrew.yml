@@ -1,4 +1,4 @@
-# When a person publishes a release, puts its formula into miteshpant/homebrew-tap.
+# When a person publishes a release, puts its formulas into miteshpant/homebrew-tap.
 # Skipped until the secret HOMEBREW_TAP_TOKEN exists: a fine-grained token with
 # write access to that one repository's contents, and nothing else.
 name: homebrew
@@ -22,13 +22,15 @@ jobs:
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $TAG"; exit 1; }
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir out
           (cd out && sha256sum --check --strict SHA256SUMS)
-          for t in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-            grep -qF "$(grep " trickdrill_[0-9.]*_$t.tar.gz" out/SHA256SUMS | cut -d' ' -f1)" out/trickdrill.rb || { echo "the formula does not fit $t"; exit 1; }
+          for p in trickdrill trickdrill-shield; do
+            for t in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+              grep -qF "\"$(grep " ${p}_${TAG#v}_$t.tar.gz" out/SHA256SUMS | cut -d' ' -f1)\"" out/$p.rb || { echo "the formula of $p does not fit $t"; exit 1; }
+            done
           done
           git clone -q --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/miteshpant/homebrew-tap.git" tap
-          mkdir -p tap/Formula && cp out/trickdrill.rb tap/Formula/trickdrill.rb && cd tap
+          mkdir -p tap/Formula && cp out/trickdrill.rb out/trickdrill-shield.rb tap/Formula/ && cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/trickdrill.rb
+          git add Formula/trickdrill.rb Formula/trickdrill-shield.rb
           git diff --cached --quiet || git commit -q -m "trickdrill $TAG"
           git push -q origin HEAD

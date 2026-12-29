@@ -6,7 +6,7 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: [scripts/release.sh, .github/workflows/release.yml, packaging/**, go.mod]
+    paths: [scripts/release.sh, scripts/test-homebrew.sh, .github/workflows/release.yml, packaging/**, go.mod, cmd/trickdrill-shield/go.mod]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +33,7 @@ jobs:
           echo "version=$v" >>"$GITHUB_OUTPUT"
       - run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0 # for the tests of the shield
       - run: go vet ./... && go test ./...
+      - run: cd cmd/trickdrill-shield && go vet . && go test .
       - name: Build twice; both must be the same
         env:
           V: ${{ steps.v.outputs.version }}
@@ -41,17 +42,39 @@ jobs:
           sleep 2; scripts/release.sh "$V" "$RUNNER_TEMP/again" >/dev/null
           diff -r out "$RUNNER_TEMP/again"
           echo "Both builds are the same."
-          tar -xzf "out/trickdrill_${V}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" && "$RUNNER_TEMP/trickdrill" version | grep -q "$V"
-          python3 -m json.tool "out/trickdrill_$V.spdx.json" >/dev/null
+          tar -xzf "out/trickdrill_${V}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" && "$RUNNER_TEMP/trickdrill" version | grep "$V"
+          tar -xzf "out/trickdrill-shield_${V}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" && "$RUNNER_TEMP/trickdrill-shield" version | grep "$V"
+          for f in out/*.spdx.json; do python3 -m json.tool "$f" >/dev/null; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: out/
           if-no-files-found: error
           retention-days: 3
+  homebrew:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir out
+          command -v brew >/dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          scripts/test-homebrew.sh out
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, homebrew]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

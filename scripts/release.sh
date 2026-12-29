@@ -58,8 +58,10 @@ J
 parts trickdrill "" ""
 parts trickdrill-shield ',{"SPDXID":"SPDXRef-rewrap","name":"rewrap","versionInfo":"'"$rw"'","downloadLocation":"git+https://github.com/miteshpant/rewrap@'"$rw"'","filesAnalyzed":false,"licenseConcluded":"FSL-1.1-ALv2","licenseDeclared":"FSL-1.1-ALv2","copyrightText":"Copyright 2026 Mitesh Pant","externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:golang/github.com/miteshpant/rewrap@'"$rw"'"}]}' ',{"spdxElementId":"SPDXRef-trickdrill","relationshipType":"STATIC_LINK","relatedSpdxElement":"SPDXRef-rewrap"}'
 (cd "$out" && sum *.tar.gz *.zip $(ls *.deb 2>/dev/null) *.spdx.json >SHA256SUMS)
-f=$out/trickdrill.rb; sed "s/@VERSION@/$v/g" packaging/trickdrill.rb.in >"$f"
-for t in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-  h=$(grep " trickdrill_${v}_$t.tar.gz" "$out/SHA256SUMS" | cut -d' ' -f1); sed -i.bak "s/@$t@/$h/" "$f"; rm "$f.bak"
+for p in trickdrill trickdrill-shield; do
+  f=$out/$p.rb; sed "s/@VERSION@/$v/g" packaging/$p.rb.in >"$f"
+  for t in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+    h=$(grep " ${p}_${v}_$t.tar.gz" "$out/SHA256SUMS" | cut -d' ' -f1); sed -i.bak "s/@$t@/$h/" "$f"; rm "$f.bak"
+  done
 done
 echo "Built in $out:"; ls "$out"

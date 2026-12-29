@@ -92,7 +92,7 @@ shield on this laptop", and never make anything else look better.
 | | |
 | --- | --- |
 | Linux 5.12 or later, x86-64 and ARM | Full. Not as root, not in Windows' Linux, often not in containers |
-| Ubuntu 23.10 and later | An administrator must allow it once: `sudo install -m 644 apparmor-profile /etc/apparmor.d/trickdrill-shield && sudo apparmor_parser -r /etc/apparmor.d/trickdrill-shield` |
+| Ubuntu 23.10 and later | An administrator must allow it once: `sudo install -m 644 apparmor-profile /etc/apparmor.d/trickdrill-shield && sudo apparmor_parser -r /etc/apparmor.d/trickdrill-shield`. That is for the program in `/usr/bin` or `/usr/local/bin`; from Homebrew, copy it there first, as `brew info trickdrill-shield` says |
 | macOS | By the system's own sandbox. The agent can use your Keychain, because its sign-in may be there; an item asks you unless you allowed it always. It can read files that `mktemp` makes for other programs. Servers it starts cannot be opened, not even by itself. If the shield itself is killed, the agent keeps running, without network |
 | Windows | Not yet. It refuses, and does not pretend |
 

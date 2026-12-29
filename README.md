@@ -310,7 +310,11 @@ that wants to hide something can send it to its maker's usual address. No system
 ## Hold an agent back
 
 `trickdrill-shield` is a program of its own. It starts an agent that can reach only the addresses you allow, and sees only the project:
-not your other files, your SSH keys or your `.env`. For Linux and macOS; on Windows it refuses for now.
+not your other files, your SSH keys or your `.env`. For Linux and macOS; on Windows it refuses for now. Once the first release is published:
+
+```bash
+brew install miteshpant/tap/trickdrill-shield
+```
 
 ```bash
 cd my-project
@@ -683,8 +687,8 @@ On Windows, in Git Bash:
 scripts/e2e-windows.sh
 ```
 
-Release files for Linux, Mac and Windows, with checksums, a parts list, Debian packages and a Homebrew
-formula, in `dist/`. It publishes nothing:
+Release files for Linux, Mac and Windows, with checksums, a parts list, Debian packages and the Homebrew
+formulas, in `dist/`. It publishes nothing:
 
 ```bash
 scripts/release.sh 0.1.0
