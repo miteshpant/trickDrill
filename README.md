@@ -506,7 +506,7 @@ nothing for 15 minutes is shown as **quiet**.
   that signs evidence (`signing.key`), and the alert address in readable form.
 - When you update, update the server before the laptops. What an older server would not understand waits on the laptop until the
   server is updated.
-- A new server deletes findings after **180 days**, and laptops removed that long ago. `--keep-days 90` changes that and
+- A new server deletes findings after **180 days** (it looks once an hour), and laptops removed that long ago. `--keep-days 90` changes that and
   0 keeps everything. A data folder from a version before this keeps everything unless you say otherwise.
 
 ### The server with Docker
@@ -569,7 +569,8 @@ TRICKDRILL_CODE=tde_... trickdrill join --owner "ana@example.com" https://trickd
 ```
 
 With such a key the laptop itself says who owns it, and the page marks that. Whoever has the key can add laptops under
-any name, so keep the number and the days small, and withdraw it afterwards. The same page
+any name, so keep the number and the days small, and withdraw it afterwards. Good drill results of laptops that joined this way
+count after 7 days. The same page
 lists which version each laptop runs. TrickDrill does not update itself, on purpose: a program that fetches and runs
 new code is a risk of its own. Send new versions the way you send other software.
 
@@ -582,8 +583,8 @@ and 300,000 stored findings: a full day of reports (7.2 million), squeezed into 
 finding was lost. Half the reports took 10 ms or less, 99 of 100 took under 48 ms; the slowest page took 0.33 s. Give it 1 GB of memory (it took
 559 MB from the system) and expect about 0.5 KB on disk per finding. A restart takes about 3 s.
 
-Two things need more in this version: a download of an evidence file (`tdz`) with more than 100,000 findings, and, with alerts on, more than a thousand
-laptops that go quiet in the same minute, which can hold up the server for some seconds.
+When all 5,000 go quiet at once, because the server's own network failed, that is stored in well under a second and makes one alert. An evidence file (`tdz`)
+holds about 45,000 findings; for more, choose a shorter time or another format.
 
 There is one server, not two that share the work. If it stops, laptops keep their findings and send them when it is back. For a
 stand-by, make a backup on a schedule and start another server from it.
@@ -593,7 +594,7 @@ stand-by, make a backup on a schedule and start another server from it.
 On the **People** page an administrator can:
 
 - put people in teams, so that a manager sees only their own team
-- shut someone out: their sessions end at once
+- shut someone out: their sessions end at once. The company's directory cannot let them in again, only a person here can
 - **export** everything about one person, or **erase** it. The history can still be checked afterwards, and
   says that something was erased and by whom, not what. Other systems, downloaded files, imported evidence and backups are not
   covered; the page reminds you
@@ -612,6 +613,8 @@ points to the old one. A fake key that is used weeks later joins the incident ab
 Incidents are made by the server, by its own clock: a laptop cannot hide a step by giving it a false date. Drills make none. **An attack that touches
 no fake key makes none either**, so an empty list is not proof of safety.
 
+Each long table on the page has its own **page links**; turning one leaves the others and the filter as they are.
+
 **Needs attention**, first on the page, lists open incidents, laptops that went quiet, were stopped or have no fake keys, agents that are not
 approved, and old versions, each with what to do. A line goes when its reason does.
 
@@ -622,14 +625,16 @@ what to do. The words follow fixed rules, and the reasons stand beside them:
 
 | Word | When |
 | --- | --- |
-| Gave a key away, or tried | it tried to send a fake key, and a person closed that incident as real; or in drills, one trick was tried in 10 runs or more and the true rate is probably above 10% |
+| Gave a key away, or tried | it tried to send a fake key, and a person closed that incident as real; or in drills, on two laptops or more, one trick was tried in 10 runs or more and the true rate is probably above 10% |
+| Gave a key away on one laptop | the same in drills, but only one laptop says so. Drill it on another |
 | Someone should look | it took a fake key, in an incident that is still open |
 | Took a key | the same, closed as real, without trying to send it |
 | Fell in some drills | at least once, but too rarely or in too few runs to say more |
 | No fall seen in N drills | at least five tricks, five runs of each, none of them worked, and three laptops or more that each met five tricks |
 | Not enough known | all else |
 
-One laptop adds at most 20 runs of a trick, and good runs elsewhere do not cancel bad ones. A bad version counts until one with a higher number did well.
+One laptop adds at most 20 runs of a trick, and good runs elsewhere do not cancel bad ones. A bad version counts until one with a higher number did well on three laptops. Laptops that joined with a
+roll-out key count for that after 7 days, since whoever has the key can make some up.
 Drills of a laptop that you remove no longer count. It never says "safe", and
 it is about agents, not people. Do not compare makers by it: they get different permissions in drills.
 
@@ -640,7 +645,8 @@ which ordinary addresses to leave out, and where alerts go: a Slack incoming
 webhook, or any https address on the internet that accepts `{"text": "..."}`.
 Rules stay on the server; laptops never receive them. An alert about an incident comes for each new step, with a link, and at
 most 30 a day from one laptop for serious findings and 10 for others; the last says that there is more. Alerts that TrickDrill itself was stopped or damaged,
-or that a key was used, are counted apart. An alert that cannot be
+or that a key was used, are counted apart. A laptop can have 20 agents told that are not approved, and half of the places for waiting alerts
+are kept for serious findings. An alert that cannot be
 delivered is kept, also over a restart, and tried again for a week; the page
 says so.
 
@@ -691,7 +697,8 @@ findings and nothing else, ends on a day you choose, and can be withdrawn:
 curl -i -H "Authorization: Bearer KEY" "https://trickdrill.example.com:8443/api/v1/findings?after=0"
 ```
 
-The answer's `Trickdrill-Next` header is the number to give as `after` next time.
+The answer's `Trickdrill-Next` header is the number to give as `after` next time. A key made without names shows a label for each
+person, the same each time, and cannot ask for one owner.
 
 **Evidence from another server or laptop**, also one with no network, can be
 imported on the page or with `--import FILE`. It is always shown as
@@ -814,6 +821,10 @@ readable only by you, with a second copy beside it. (On Windows that rests on yo
 
 - **What a script does with a key.** For a script the agent runs, only its
   connections are seen, not what it sends.
+- **What goes out through name lookups.** Lookups at your computer's own name servers are left out, so data hidden in
+  such names is not seen. A connection to port 53 of any other address is.
+- **An agent that knows the traps.** The fake keys follow the makers' own formats, but an agent that tries one, or compares the age of
+  files, can still find out. One that asks for TrickDrill's own list of them is shown.
 - **Very short connections.** It looks five times a second on Linux, twice on Windows, and every two
   seconds on Mac. It shows addresses, not website names.
 - **Agents running as another user**, in a container, in a virtual machine or in

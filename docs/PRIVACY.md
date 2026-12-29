@@ -32,7 +32,7 @@ personal data in most countries, because it names a person and what a tool did i
   If a viewer should not see everyone, make them a manager.
 - What administrators do on the page is recorded, and the record cannot be changed quietly. Commands run on the server's own machine
   (backup, import) are not.
-- **A person's data:** the People page exports it, and erases it. Incidents about them go too. An erased entry leaves only its hash, so that the rest can
+- **A person's data:** the People page exports it, and erases it. Incidents about them go too, and so do lines about them in files kept after a changed history was accepted. An erased entry leaves only its hash, so that the rest can
   still be proven unchanged. A name stays in the record of
   administrators' actions where one of them typed it, for example "made a code for a laptop of Ana". Backups, alerts already sent and copies in your SIEM are yours to clean.
 - Alerts and exports go only where an administrator sends them. For a SIEM or a chat in another country the usual rules apply.
