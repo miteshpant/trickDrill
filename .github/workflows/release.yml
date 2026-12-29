@@ -6,7 +6,7 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: [scripts/release.sh, scripts/test-homebrew.sh, scripts/changes.sh, .github/workflows/release.yml, packaging/**, go.mod, cmd/trickdrill-shield/go.mod]
+    paths: [scripts/release.sh, scripts/test-homebrew.sh, scripts/changes.sh, scripts/image.sh, scripts/test-image.sh, .github/workflows/release.yml, packaging/**, go.mod, cmd/trickdrill-shield/go.mod]
   workflow_dispatch:
 permissions:
   contents: read
@@ -73,9 +73,27 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir out
           command -v brew >/dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           scripts/test-homebrew.sh out
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the server's image and use it; nothing is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir out
+          scripts/image.sh "$V" out && scripts/test-image.sh "$V" out
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, homebrew]
+    needs: [build, homebrew, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

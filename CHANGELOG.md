@@ -23,6 +23,7 @@ The first release. Early: no outside security firm has tested it yet. [What it c
 - Sign-in with your company account, four roles, teams, a company directory (SCIM), and export or erasure of one person's data.
 - Alerts to Slack or another address, findings to Splunk, syslog, S3 or your own programs, and reports on a schedule.
 - A history that cannot be changed quietly, and backups.
+- Also as a Docker image for x86-64 and ARM: `ghcr.io/miteshpant/trickdrill-server`. It has no shell and does not run as root.
 
 **To hold an agent back: `trickdrill-shield`** (Mac, Linux; a separate download)
 
