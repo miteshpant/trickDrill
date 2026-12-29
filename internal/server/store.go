@@ -83,6 +83,8 @@ type meta struct {
 	// Directory is the hash of the token for the company's directory.
 	Directory string `json:"directory,omitempty"`
 	Keep      int    `json:"keep_days,omitempty"` // chosen when the folder was made
+	// Mask makes the labels that stand for names, and does nothing else.
+	Mask string `json:"mask_secret,omitempty"`
 
 	Chained          bool   `json:"chained"`
 	Broken           string `json:"broken,omitempty"` // until someone accepts it
@@ -283,6 +285,9 @@ func (s *Store) loadHistory() error {
 		bad = "older findings are missing, and no action says that they were deleted"
 	}
 	s.regroup()
+	if s.m.Mask == "" {
+		s.m.Mask = secret(32)
+	}
 	s.started = s.now()
 	if s.m.Running { // not closed well, or a backup of a running server: what laptops sent last may be missing
 		for _, l := range s.m.Laptops {

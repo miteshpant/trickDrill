@@ -209,6 +209,7 @@ func (s *Server) apiFindings(w http.ResponseWriter, r *http.Request) {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	h, ok, unnamed := hash(token), false, false
 	s.Store.mu.Lock()
+	mask := []byte(s.m.Mask)
 	for i := range s.m.Keys {
 		if k := &s.m.Keys[i]; token != "" && k.Hash == h && s.now().Before(k.Expires) {
 			ok, unnamed, k.Used, s.dirty = true, k.Unnamed, s.now(), true
@@ -244,10 +245,14 @@ func (s *Server) apiFindings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if unnamed && f.Owner != "" { // the answer would say whose findings these are
+		http.Error(w, "this key does not show names, so it cannot ask for an owner", http.StatusForbidden)
+		return
+	}
 	is, reached := s.items(after, max(limit, 1), f, nil)
 	rep := report.Report{Version: s.Version, Items: is}
 	if unnamed {
-		rep = rep.Masked(s.key.Seed())
+		rep = rep.Masked(mask)
 	}
 	k, _ := report.Named(format)
 	w.Header().Set("Content-Type", k.Type)
