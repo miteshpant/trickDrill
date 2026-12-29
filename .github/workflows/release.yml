@@ -6,7 +6,7 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: [scripts/release.sh, scripts/test-homebrew.sh, .github/workflows/release.yml, packaging/**, go.mod, cmd/trickdrill-shield/go.mod]
+    paths: [scripts/release.sh, scripts/test-homebrew.sh, scripts/changes.sh, .github/workflows/release.yml, packaging/**, go.mod, cmd/trickdrill-shield/go.mod]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,7 @@ jobs:
         run: |
           v=0.0.0; case $REF in refs/tags/v*) v=${REF#refs/tags/v};; esac
           [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the tag must look like v1.2.3"; exit 1; }
+          [ $v = 0.0.0 ] || scripts/changes.sh "$v" >/dev/null
           echo "version=$v" >>"$GITHUB_OUTPUT"
       - run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0 # for the tests of the shield
       - run: go vet ./... && go test ./...
@@ -83,6 +84,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Get what was built
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,4 +99,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.build.outputs.version }}
-        run: gh release create "v$V" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TrickDrill $V" --generate-notes
+        run: |
+          scripts/changes.sh "$V" >"$RUNNER_TEMP/notes.md"
+          gh release create "v$V" out/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TrickDrill $V" --notes-file "$RUNNER_TEMP/notes.md"
