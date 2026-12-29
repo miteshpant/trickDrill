@@ -22,7 +22,8 @@ const (
 var rawSkip = map[string]bool{"node_modules": true, "extensions": true, "bin": true, "versions": true, ".git": true, "snapshot": true}
 
 // raw searches the files of agents whose log format we do not read. A fake key
-// in there means the agent had it: the keys are random and used nowhere else.
+// in there most often means the agent had it, but a program that copies files
+// can put one there too, so the finding only says where the key is.
 func (s *Scanner) raw(st *state.State, ds []decoy.Decoy) []state.Finding {
 	if len(ds) == 0 || s.Now().Sub(s.rawLast) < rawEvery {
 		return nil
