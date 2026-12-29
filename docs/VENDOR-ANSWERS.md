@@ -18,7 +18,7 @@ Short and honest, so that you can copy them into your form.
 | High availability? | No. One server. If it is down, laptops keep findings and send them later |
 | How large? | Measured with 5,000 simulated laptops on one server |
 | License? | FSL-1.1-ALv2: free for use in any company, source-available, no competing product; each release becomes Apache 2.0 after two years. See [LICENSING.md](../LICENSING.md) |
-| Outside parts? | None besides Go's standard library. Each release has a parts list (SPDX) |
+| Outside parts? | `trickdrill` and the server: none besides Go's standard library. `trickdrill-shield` also contains [Rewrap](https://github.com/miteshpant/rewrap), by the same maker, for locking files. Each release has a parts list (SPDX) |
 | How is a release made? | By GitHub's build system from a tagged commit, with every step fixed to an exact version; repeatable; with a build record |
 | Signed programs? | Not yet for Apple or Windows |
 | Tested by an outside firm? | **Not yet** |

@@ -19,7 +19,7 @@ store, and which kinds of finding it knows. It has no way to send a command, a f
 `trickdrill-shield` is separate: it runs as the user while an agent runs, holds that person's list of allowed addresses, and talks to no server. It writes down numbers about each run; `trickdrill` reads them, and does not trust them.
 A company's policy for it is a file that belongs to root, put there by the company's own software.
 
-All are single programs made only from our own code and Go's standard library. The release build stops if anything else is in it, checked for each system.
+All are single programs made from our own code and Go's standard library; the shield also contains [Rewrap](https://github.com/miteshpant/rewrap), by the same maker, for locking files. The release build stops if anything else is in it, checked for each system.
 
 ## Who might attack, and what then
 

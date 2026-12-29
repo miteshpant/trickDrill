@@ -582,6 +582,9 @@ and 300,000 stored findings: a full day of reports (7.2 million), squeezed into 
 finding was lost. Half the reports took 10 ms or less, 99 of 100 took under 48 ms; the slowest page took 0.33 s. Give it 1 GB of memory (it took
 559 MB from the system) and expect about 0.5 KB on disk per finding. A restart takes about 3 s.
 
+Two things need more in this version: a download of an evidence file (`tdz`) with more than 100,000 findings, and, with alerts on, more than a thousand
+laptops that go quiet in the same minute, which can hold up the server for some seconds.
+
 There is one server, not two that share the work. If it stops, laptops keep their findings and send them when it is back. For a
 stand-by, make a backup on a schedule and start another server from it.
 

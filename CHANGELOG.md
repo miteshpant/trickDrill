@@ -9,6 +9,7 @@ What changed in each version. The text for a version is also shown on its releas
 - A later start says which data folder it uses, that the token from the first start still counts, and how to make a new one.
 - Signing in to the server no longer signs you out of the page of `trickdrill up` on the same machine, or the other way round.
 - After `join`, the laptop and the page say what comes next: `trickdrill up`.
+- The documents now say that the shield contains Rewrap, and name two limits of the server.
 
 ## 0.1.0
 
