@@ -34,6 +34,7 @@ type Person struct {
 	Name     string `json:"name"` // the email address as it is shown
 	Team     string `json:"team,omitempty"`
 	Blocked  bool   `json:"blocked,omitempty"`
+	Barred   bool   `json:"barred,omitempty"` // a person shut them out here; the directory cannot undo that
 	ID       string `json:"id,omitempty"` // for the company's directory
 	UserName string `json:"user_name,omitempty"`
 	External string `json:"external,omitempty"`
@@ -231,7 +232,7 @@ func (s *Server) block(w http.ResponseWriter, r *http.Request, me session) {
 	}
 	s.Store.mu.Lock()
 	p := s.person(name)
-	p.Blocked = on
+	p.Blocked, p.Barred = on, on
 	err := s.setPerson(p)
 	s.Store.mu.Unlock()
 	if on {
