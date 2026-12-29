@@ -6,6 +6,10 @@ AI coding agents run on your laptop with your access. TrickDrill plants a few
 **fake keys** where an agent might look, and tells you when one reads a key or
 tries to send it out: which agent, whose it is, what, where to and when.
 
+[![Watch the tour of TrickDrill, 1 minute 45, with captions and no sound](docs/tour.png)](https://youtu.be/kQjY2BkDqbU)
+
+People, agents and results in the video are made up.
+
 > Early version. It has not been tested by an outside security firm yet; see
 > [what it can miss](#what-it-can-miss).
 
