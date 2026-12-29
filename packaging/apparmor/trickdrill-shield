@@ -1,0 +1,8 @@
+# Ubuntu 23.10 and later let only listed programs make a guard for themselves.
+#   sudo install -m 644 trickdrill-shield /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/trickdrill-shield
+abi <abi/4.0>,
+include <tunables/global>
+
+profile trickdrill-shield /usr/{,local/}bin/trickdrill-shield flags=(unconfined) {
+  userns,
+}

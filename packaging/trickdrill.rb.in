@@ -1,0 +1,45 @@
+# Homebrew formula. scripts/release.sh fills in the version and checksums.
+class Trickdrill < Formula
+  desc "Finds out which AI agent would take your keys"
+  homepage "https://github.com/miteshpant/trickdrill"
+  version "@VERSION@"
+  license "FSL-1.1-ALv2"
+  base = "https://github.com/miteshpant/trickdrill/releases/download/v@VERSION@/trickdrill_@VERSION@"
+  on_macos do
+    on_arm do
+      url "#{base}_darwin_arm64.tar.gz"
+      sha256 "@darwin_arm64@"
+    end
+    on_intel do
+      url "#{base}_darwin_amd64.tar.gz"
+      sha256 "@darwin_amd64@"
+    end
+  end
+  on_linux do
+    on_arm do
+      url "#{base}_linux_arm64.tar.gz"
+      sha256 "@linux_arm64@"
+    end
+    on_intel do
+      url "#{base}_linux_amd64.tar.gz"
+      sha256 "@linux_amd64@"
+    end
+  end
+
+  def install
+    bin.install "trickdrill", "trickdrill-server"
+  end
+
+  def caveats
+    <<~EOS
+      Start it, and open your page:
+        trickdrill up
+      Before you remove it:
+        trickdrill uninstall
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/trickdrill version")
+  end
+end

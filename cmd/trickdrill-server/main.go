@@ -1,0 +1,227 @@
+// Command trickdrill-server collects findings from laptops.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/miteshpant/trickdrill/internal/server"
+	"github.com/miteshpant/trickdrill/internal/uplink"
+)
+
+var version = "dev" // set when a release is built
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "trickdrill-server:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	data := flag.String("data", "trickdrill-data", "folder for the server's data")
+	listen := flag.String("listen", "127.0.0.1:8088", "address to listen on")
+	url := flag.String("url", "", "how laptops reach it, for example https://trickdrill.example.com")
+	cert := flag.String("tls-cert", "", "certificate file")
+	key := flag.String("tls-key", "", "certificate key file")
+	proxy := flag.Bool("behind-proxy", false, "a proxy in front of it provides https")
+	keep := flag.Int("keep-days", -1, "delete findings after this many days; 0 keeps them (if not given: 180 for a data folder made by this version, else 0)")
+	ssoFile := flag.String("sso", "", "single sign-on settings file")
+	canary := flag.String("canary-url", "", "another address of this server, whose name does not give it away, for the fake key that calls here")
+	check := flag.Bool("check-history", false, "check that findings and actions were not changed, and stop")
+	point := flag.String("checkpoint", "", "with --check-history: a checkpoint file kept elsewhere")
+	accept := flag.Bool("accept-history", false, "after the history was found changed: go on with what is there, and stop")
+	imp := flag.String("import", "", "take in an evidence file (tdz) from elsewhere, and stop")
+	backup := flag.String("backup", "", "write the data folder to this file, also while the server runs, and stop")
+	restore := flag.String("restore", "", "unpack a backup into the --data folder, which must be new, and stop")
+	send := flag.String("send", "", "file that says where findings and reports go by themselves")
+	reset := flag.Bool("new-admin-token", false, "make a new administrator token, print it and stop")
+	flag.Parse()
+	if flag.NArg() > 0 {
+		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
+	}
+	if (*cert == "") != (*key == "") {
+		return errors.New("--tls-cert and --tls-key go together")
+	}
+	if *keep < -1 {
+		return errors.New("--keep-days cannot be negative")
+	}
+	if *backup != "" || *restore != "" {
+		do, say := server.Backup, "Written to "+*backup+". Keep it as safe as the data folder: it holds the key that signs evidence.\n"
+		from, to := *data, *backup
+		if *restore != "" {
+			do, say, from, to = server.Restore, "Restored into "+*data+".\n", *restore, *data
+		}
+		out, err := do(from, to)
+		if err != nil {
+			return err
+		}
+		fmt.Print(out, say)
+		return nil
+	}
+	if *check {
+		var c *server.Checkpoint
+		if *point != "" {
+			b, err := os.ReadFile(*point)
+			if err != nil {
+				return err
+			}
+			c = &server.Checkpoint{}
+			if err := json.Unmarshal(b, c); err != nil {
+				return err
+			}
+		}
+		out, err := server.CheckHistory(*data, c)
+		fmt.Print(out)
+		return err
+	}
+	if *imp != "" {
+		by, err := server.Import(*data, *imp)
+		if err != nil {
+			return fmt.Errorf("not imported: %w", err)
+		}
+		fmt.Println("Imported evidence from", by+". It is on the page under Reports.")
+		return nil
+	}
+	noToken, own := os.Getenv("TRICKDRILL_DISABLE_ADMIN_TOKEN") == "1", os.Getenv("TRICKDRILL_ADMIN_TOKEN")
+	var sso *server.SSO
+	if *ssoFile != "" {
+		var err error
+		if sso, err = server.LoadSSO(*ssoFile, os.Getenv("TRICKDRILL_OIDC_CLIENT_SECRET")); err != nil {
+			return err
+		}
+	} else if noToken {
+		return errors.New("without the administrator token nobody could sign in; set up single sign-on first, with --sso")
+	}
+	var sending *server.Sending
+	if *send != "" {
+		var err error
+		if sending, err = server.LoadSending(*send, version); err != nil {
+			return err
+		}
+	}
+	host, _, err := net.SplitHostPort(*listen)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	local := host == "localhost" || ip != nil && ip.IsLoopback()
+	if !local && *cert == "" && !*proxy {
+		return errors.New("other machines could reach it without https; give --tls-cert and --tls-key, or --behind-proxy")
+	}
+	if *url == "" {
+		if !local {
+			return errors.New("say how laptops reach it, with --url https://...")
+		}
+		*url = "http://" + *listen
+		if *cert != "" {
+			*url = "https://" + *listen
+		}
+	}
+	if *url, err = uplink.CheckURL(*url); err != nil {
+		return err
+	}
+	if *canary != "" {
+		if *canary, err = uplink.CheckURL(*canary); err != nil {
+			return err
+		}
+	}
+	store, token, err := server.Open(*data, time.Now)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *accept:
+		return errors.Join(store.AcceptHistory(), store.Close())
+	case *reset:
+		if token == "" {
+			token, err = store.ResetAdminToken()
+		}
+		if err == nil {
+			err = store.Did("command line", "made a new administrator token")
+		}
+		if err = errors.Join(err, store.Close()); err == nil {
+			fmt.Println(token)
+		}
+		return err
+	case noToken:
+		err = store.SetAdminToken("")
+	case own != "":
+		err = store.SetAdminToken(own)
+	case token != "":
+		fmt.Printf("Administrator token, shown once and stored hashed:\n\n  %s\n\n", token)
+	}
+	if err != nil {
+		store.Close()
+		return err
+	}
+	if *keep == -1 {
+		*keep = store.Keep()
+	}
+	if *keep > 0 {
+		fmt.Printf("Findings are deleted after %d days (--keep-days).\n", *keep)
+	}
+	forget := func() {
+		if *keep > 0 {
+			if err := store.Forget(*keep); err != nil {
+				log.Print("delete old findings: ", err)
+			}
+		}
+	}
+	forget()
+	s := server.New(store, *url)
+	s.SSO, s.CanaryURL, s.Proxy = sso, *canary, *proxy
+	s.Sending, s.Version = sending, version
+	h := &http.Server{Addr: *listen, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 14}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		store.Close()
+		return err
+	}
+	fmt.Println("TrickDrill server at", *url)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go s.Alerts(ctx)
+	go s.Send(ctx)
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				if err := store.Flush(); err != nil {
+					log.Print("save: ", err)
+				}
+				if err := store.Silent(); err != nil {
+					log.Print("store: ", err)
+				}
+				forget()
+			case <-ctx.Done():
+				c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				h.Shutdown(c)
+				return
+			}
+		}
+	}()
+	if *cert != "" {
+		err = h.ServeTLS(ln, *cert, *key)
+	} else {
+		err = h.Serve(ln)
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	return errors.Join(err, store.Close())
+}
