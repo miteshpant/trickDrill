@@ -356,11 +356,7 @@ func (s *Store) Erase(who, name string) (findings, laptops int, err error) {
 	}
 	for _, id := range ids { // first, so that nothing new arrives
 		delete(s.m.Laptops, id)
-		for k := range s.m.Told {
-			if strings.HasPrefix(k, id+"/") {
-				delete(s.m.Told, k)
-			}
-		}
+		s.untell(id)
 	}
 	for h, c := range s.m.Codes {
 		if same(c.Owner) == same(name) {

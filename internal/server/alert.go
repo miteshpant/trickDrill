@@ -70,10 +70,13 @@ type Letter struct {
 	Made  time.Time `json:"made"`
 	Next  time.Time `json:"next"`
 	Tries int       `json:"tries"`
+	Less  bool      `json:"less,omitempty"` // not about a serious finding
 }
 
 const (
 	maxLetters = 200
+	maxLess    = 100 // of these; the other places are kept for serious ones
+	andMore    = "More alerts than could be sent. Look at the page.\n"
 	letterLife = 7 * 24 * time.Hour
 )
 
@@ -90,8 +93,8 @@ func budget(f state.Finding) (class string, most int) {
 }
 
 // alertText is what the rules say is worth an alert, or nothing. Call told once
-// the alert is stored.
-func (s *Store) alertText(l *Laptop, rs []Record, notes []string) (text string, told func()) {
+// the alert is stored. urgent says that something serious is among it.
+func (s *Store) alertText(l *Laptop, rs []Record, notes []string) (text string, urgent bool, told func()) {
 	r := s.m.Rules
 	var tell []func()
 	told = func() {
@@ -100,7 +103,7 @@ func (s *Store) alertText(l *Laptop, rs []Record, notes []string) (text string, 
 		}
 	}
 	if r.Alert == "" || r.Webhook == "" {
-		return "", told
+		return "", false, told
 	}
 	if day := s.now().UTC().Format("2006-01-02"); s.alerts == nil || s.alertDay != day {
 		s.alerts, s.alertDay = map[string]int{}, day
@@ -141,6 +144,7 @@ func (s *Store) alertText(l *Laptop, rs []Record, notes []string) (text string, 
 			now[in.id+st] = true
 			tell = append(tell, func() { in.told[st] = true })
 		}
+		urgent = urgent || f.Severity == "high" || f.Agent == "TrickDrill"
 		if n++; n <= 10 {
 			fmt.Fprintf(&b, "[%s] %s (owner: %s) %s (%s)\n", strings.ToUpper(f.Severity), f.Agent, f.Owner, f.Says(), f.Basis())
 			if f.Incident != "" && f.Incident != linked {
@@ -155,21 +159,33 @@ func (s *Store) alertText(l *Laptop, rs []Record, notes []string) (text string, 
 	for _, u := range append(notes[:len(notes):len(notes)], last...) {
 		b.WriteString(u + "\n")
 	}
-	return b.String(), told
+	return b.String(), urgent, told
 }
 
 // mail puts an alert in the outbox. always sends it whatever the rules say.
-func (s *Store) mail(text string, always bool) {
+func (s *Store) mail(text string, always, urgent bool) {
 	if s.m.Rules.Webhook == "" || s.m.Rules.Alert == "" && !always {
 		return
 	}
 	now := s.now()
-	if n := len(s.m.Outbox); n >= maxLetters {
-		// Never dropped without a word: the last one says that there is more.
-		s.m.Outbox[n-1].Text = "More alerts than could be sent. Look at the page.\n"
-	} else {
-		s.m.Outbox = append(s.m.Outbox, Letter{Text: strings.TrimRight(text, "\n") + "\n", Made: now, Next: now})
+	less, last := 0, -1
+	for i, x := range s.m.Outbox {
+		if x.Less {
+			less++
+		}
+		if x.Less != urgent {
+			last = i
+		}
 	}
+	text = strings.TrimRight(text, "\n") + "\n"
+	if len(s.m.Outbox) >= maxLetters-1 || !urgent && less >= maxLess-1 {
+		// Never dropped without a word: the last one says that there is more.
+		if last >= 0 && s.m.Outbox[last].Text == andMore || len(s.m.Outbox) >= maxLetters {
+			return
+		}
+		text = andMore
+	}
+	s.m.Outbox = append(s.m.Outbox, Letter{Text: text, Made: now, Next: now, Less: !urgent})
 	s.dirty = true
 	select {
 	case s.letters <- struct{}{}:

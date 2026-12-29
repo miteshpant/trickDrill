@@ -255,7 +255,7 @@ func TestIncidentPages(t *testing.T) {
 	}
 }
 
-func first(text string, _ func()) string { return text }
+func first(text string, _ bool, _ func()) string { return text }
 
 func (r *rig) letters() (out []string) {
 	r.st.mu.Lock()

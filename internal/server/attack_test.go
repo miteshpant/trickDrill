@@ -136,7 +136,7 @@ func TestAlertsSurviveARestart(t *testing.T) {
 	}
 	for i := range 300 { // a flood of alerts is not lost without a word either
 		r.st.mu.Lock()
-		r.st.mail(fmt.Sprint(i), false)
+		r.st.mail(fmt.Sprint(i), false, true)
 		r.st.mu.Unlock()
 	}
 	if n, _ := r.st.AlertState(); n != maxLetters || !strings.Contains(r.st.m.Outbox[n-1].Text, "Look at the page") {
