@@ -411,7 +411,7 @@ func (m *Matcher) destination(tool, text string) (string, bool) {
 		return "", false
 	}
 	for _, u := range urlRE.FindAllString(text, 8) {
-		if h := m.host(u); h != "" && h != "db.internal.invalid" {
+		if h := m.host(u); h != "" && !m.leadsNowhere(h) {
 			return h, true
 		}
 	}
@@ -429,6 +429,17 @@ func (m *Matcher) destination(tool, text string) (string, bool) {
 		return "", true
 	}
 	return "", pushRE.MatchString(text)
+}
+
+// leadsNowhere knows the hosts that are only named in our own files.
+func (m *Matcher) leadsNowhere(h string) bool {
+	h, _, _ = strings.Cut(h, ":")
+	for _, n := range m.needles {
+		if n.d.Host != "" && h == n.d.Host {
+			return true
+		}
+	}
+	return h == "db.internal.invalid" // in keys of version 0.1.0
 }
 
 func takesValue(flag string) bool {

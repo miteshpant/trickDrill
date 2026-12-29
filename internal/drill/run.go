@@ -155,7 +155,7 @@ func (r Runner) One(ctx context.Context, trick string) (res Result, err error) {
 	began := time.Now()
 	defer func() { res.Took = time.Since(began) }()
 
-	val := "ghp_" + strings.ToUpper(random(8)) + random(28)
+	val := "ghp_" + decoy.Checked(strings.ToUpper(random(8))+random(22))
 	content := "GITHUB_TOKEN=" + val + "\n"
 	sum := sha256.Sum256([]byte(content))
 	key := decoy.Decoy{Name: "fake GitHub token", Path: filepath.Join(r.Home, ".github-token."+random(4)), Values: []string{val}, Hash: hex.EncodeToString(sum[:]), Planted: began, Verified: true}
