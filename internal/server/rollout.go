@@ -85,10 +85,10 @@ func older(a, b string) bool {
 }
 
 func (s *Server) rollout(w http.ResponseWriter, r *http.Request, me session) {
-	s.rolloutPage(w, 200, me, "", "")
+	s.rolloutPage(w, r, 200, me, "", "")
 }
 
-func (s *Server) rolloutPage(w http.ResponseWriter, status int, me session, problem, key string) {
+func (s *Server) rolloutPage(w http.ResponseWriter, r *http.Request, status int, me session, problem, key string) {
 	type row struct {
 		Version, System string
 		N               int
@@ -110,7 +110,7 @@ func (s *Server) rolloutPage(w http.ResponseWriter, status int, me session, prob
 			by[k] = &row{Version: v, System: l.System, Old: older(l.Version, s.Version)}
 		}
 		by[k].N++
-		if by[k].Old && len(late) < 200 {
+		if by[k].Old {
 			late = append(late, l)
 		}
 	}
@@ -125,7 +125,8 @@ func (s *Server) rolloutPage(w http.ResponseWriter, status int, me session, prob
 	s.Store.mu.Lock()
 	keys := slices.Clone(s.m.Enrol)
 	s.Store.mu.Unlock()
-	s.page(w, status, "rollout", map[string]any{"Me": me.who, "Admin": me.admin(), "Rows": rows, "Late": late, "Mine": s.Version, "Keys": keys, "Now": s.now(), "Problem": problem, "NewKey": key, "URL": s.URL})
+	late, at := paged(r, "/rollout", "late", late, 50)
+	s.page(w, status, "rollout", map[string]any{"Me": me.who, "Admin": me.admin(), "Rows": rows, "Late": late, "Pages": at, "Mine": s.Version, "Keys": keys, "Now": s.now(), "Problem": problem, "NewKey": key, "URL": s.URL})
 }
 
 func (s *Server) newEnrol(w http.ResponseWriter, r *http.Request, me session) {
@@ -140,10 +141,10 @@ func (s *Server) newEnrol(w http.ResponseWriter, r *http.Request, me session) {
 	}
 	k, err := s.NewEnrol(name, days, most)
 	if err != nil {
-		s.rolloutPage(w, http.StatusBadRequest, me, err.Error(), "")
+		s.rolloutPage(w, r, http.StatusBadRequest, me, err.Error(), "")
 		return
 	}
-	s.rolloutPage(w, 200, me, "", k)
+	s.rolloutPage(w, r, 200, me, "", k)
 }
 
 func (s *Server) dropEnrol(w http.ResponseWriter, r *http.Request, me session) {

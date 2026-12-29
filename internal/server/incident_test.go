@@ -370,8 +370,8 @@ func TestFloodBuriesNoStepAndNoOtherLaptop(t *testing.T) {
 	if !strings.Contains(page, "good@example.com, ") || !strings.Contains(page, "TrickDrill was stopped") || !strings.Contains(page, "And 239 more there") {
 		t.Error("one laptop hides the others on the first page")
 	}
-	second, _ := get(t, c, r.web.URL+"/incidents?page=2")
-	if !strings.Contains(second, "good@example.com") || !strings.Contains(second, "Newer") {
+	second, _ := get(t, c, r.web.URL+"/incidents?page=99")
+	if !strings.Contains(second, "good@example.com") || !strings.Contains(second, "Previous") {
 		t.Error("no way to the older ones")
 	}
 	// Within one incident.

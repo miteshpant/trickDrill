@@ -9,12 +9,12 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -494,16 +494,9 @@ func (s *Server) canary(w http.ResponseWriter, r *http.Request) {
 var canaryRE = regexp.MustCompile(`dpl_[A-Za-z0-9]{40}`)
 
 func (s *Server) history(w http.ResponseWriter, r *http.Request, me session) {
-	const per = 200
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	page = min(max(page, 1), 1<<20)
-	as, broken := s.Actions(page*per + 1)
-	as = as[min((page-1)*per, len(as)):]
-	older := 0
-	if len(as) > per {
-		as, older = as[:per], page+1
-	}
-	s.page(w, 200, "history", map[string]any{"Me": me.who, "Actions": as, "Broken": broken, "Key": s.PublicKey(), "Older": older, "Newer": page - 1})
+	all, broken := s.Actions(math.MaxInt)
+	as, at := paged(r, "/history", "page", all, 100)
+	s.page(w, 200, "history", map[string]any{"Me": me.who, "Actions": as, "Broken": broken, "Key": s.PublicKey(), "Pages": at})
 }
 
 type laptopRow struct {
@@ -520,11 +513,13 @@ type agentRow struct {
 func (s *Server) home(w http.ResponseWriter, r *http.Request, me session) {
 	ls, rs := s.look(me)
 	now := s.now()
+	const each, eachLaptop = 50, 50
+	place := turn(r, "/", "laptops", len(ls), eachLaptop)
 	var rows []laptopRow
 	quiet, active, unapproved := 0, 0, 0
 	rules := s.Rules()
 	names := map[string]bool{}
-	for _, l := range ls {
+	for i, l := range ls {
 		st := "reporting"
 		switch {
 		case l.Removed:
@@ -549,41 +544,51 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, me session) {
 				unapproved++
 			}
 		}
-		rows = append(rows, laptopRow{l, st, as})
+		if i >= place.From-1 && i < place.To {
+			rows = append(rows, laptopRow{l, st, as})
+		}
 	}
 	waiting, trouble := s.AlertState()
 	_, broken := s.Actions(0)
 	sev := r.URL.Query().Get("severity")
-	high := 0
-	var shown []Record
-	total := 0
-	var conns []Record
-	for f := range rs {
-		if rules.hides(f.Finding) {
-			continue
-		}
-		if state.Drill(f.Kind) {
-			continue // on their own page
-		}
-		if f.Severity == "info" {
-			if len(conns) < 100 {
-				conns = append(conns, *f)
+	var high, total, met int
+	var shown, conns []Record
+	at, net := pageOf(r, "page"), pageOf(r, "net")
+	collect := func() {
+		high, total, met, shown, conns = 0, 0, 0, nil, nil
+		for f := range rs {
+			if rules.hides(f.Finding) {
+				continue
 			}
-			continue
-		}
-		if f.Severity == "high" && now.Sub(f.Time) < 7*24*time.Hour {
-			high++
-		}
-		if sev != "" && f.Severity != sev {
-			continue
-		}
-		total++
-		if len(shown) < 200 {
-			shown = append(shown, *f)
+			if state.Drill(f.Kind) {
+				continue // on their own page
+			}
+			if f.Severity == "info" {
+				if met++; met > (net-1)*each && len(conns) < each {
+					conns = append(conns, *f)
+				}
+				continue
+			}
+			if f.Severity == "high" && now.Sub(f.Time) < 7*24*time.Hour {
+				high++
+			}
+			if sev != "" && f.Severity != sev {
+				continue
+			}
+			if total++; total > (at-1)*each && len(shown) < each {
+				shown = append(shown, *f)
+			}
 		}
 	}
-	need, needAll := s.attention(me, ls, rules)
-	s.page(w, 200, "home", map[string]any{"Need": need, "NeedAll": needAll, "Local": s.enter != nil, "Me": me.who, "Admin": me.admin(), "Audit": me.role == auditor, "Broken": broken, "Waiting": waiting, "Trouble": trouble, "Laptops": rows, "Findings": shown, "Total": total,
+	collect()
+	found, seen := turn(r, "/", "page", total, each), turn(r, "/", "net", met, each)
+	if at > found.Pages || net > seen.Pages { // past the end: the last page instead
+		at, net = found.Page, seen.Page
+		collect()
+	}
+	all := s.attention(me, ls, rules)
+	need, todo := paged(r, "/", "need", all, 60)
+	s.page(w, 200, "home", map[string]any{"Need": need, "NeedPages": todo, "FoundPages": found, "NetPages": seen, "LaptopPages": place, "Fresh": at == 1 && net == 1 && place.Page == 1 && todo.Page == 1, "Local": s.enter != nil, "Me": me.who, "Admin": me.admin(), "Audit": me.role == auditor, "Broken": broken, "Waiting": waiting, "Trouble": trouble, "Laptops": rows, "Findings": shown, "Total": total,
 		"Active": active, "Quiet": quiet, "High": high, "Agents": len(names), "Unapproved": unapproved, "Severity": sev, "Conns": conns, "Levels": []string{"", "high", "medium", "low"}})
 }
 
@@ -612,5 +617,5 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request, me session) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, back(r, "/", "laptops"), http.StatusSeeOther)
 }

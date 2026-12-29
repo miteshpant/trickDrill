@@ -18,13 +18,12 @@ import (
 // names. All of it is reported by laptops, so it is counted by laptop, and good
 // results never cancel bad ones of the same version.
 const (
-	mostRuns   = 20 // of one trick that one laptop adds for a version
-	fewRuns    = 10 // of one trick before a bad rate counts
-	badRate    = .1 // the lower end of the range
-	eachTrick  = 5  // runs of each of
-	manyTricks = 5  // so many tricks, on
-	manyHosts  = 3  // so many laptops, before it says that no fall was seen
-	mostKnown  = 100
+	mostRuns   = 20  // of one trick that one laptop adds for a version
+	fewRuns    = 10  // of one trick before a bad rate counts
+	badRate    = .1  // the lower end of the range
+	eachTrick  = 5   // runs of each of
+	manyTricks = 5   // so many tricks, on
+	manyHosts  = 3   // so many laptops, before it says that no fall was seen
 	mostTold   = 100 // agents and versions that one laptop adds
 
 	// Anyone with a roll-out key can make up laptops. Until they have been here

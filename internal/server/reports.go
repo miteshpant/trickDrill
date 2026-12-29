@@ -423,9 +423,9 @@ func (s *Server) showImport(w http.ResponseWriter, r *http.Request, me session) 
 		http.NotFound(w, r)
 		return
 	}
-	total := len(i.Items)
-	i.Items = i.Items[:min(total, 1000)]
-	s.page(w, 200, "imported", map[string]any{"Me": me.who, "Admin": me.admin(), "I": i, "Total": total})
+	var at pager
+	i.Items, at = paged(r, "/imports/"+id, "page", i.Items, 100)
+	s.page(w, 200, "imported", map[string]any{"Me": me.who, "Admin": me.admin(), "I": i, "Pages": at})
 }
 
 func (s *Server) dropImport(w http.ResponseWriter, r *http.Request, me session) {
