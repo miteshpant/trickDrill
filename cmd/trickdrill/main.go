@@ -289,6 +289,9 @@ func (a *app) linked(l *state.Link, owner string) error {
 		}
 		if l.URL != a.pageURL() {
 			fmt.Fprintf(a.out, "Joined %s as %s. New findings are sent by themselves while TrickDrill is watching.\n", l.URL, st.Owner)
+			if len(st.Decoys) == 0 || !a.watching() {
+				fmt.Fprintln(a.out, "Next, to plant the fake keys and watch in the background: trickdrill up")
+			}
 		}
 		if len(st.Decoys) > 0 && l.Canary != "" {
 			for i, d := range st.Decoys { // one that leads to another server

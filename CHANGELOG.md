@@ -2,6 +2,14 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.1.1
+
+- `trickdrill-server` no longer shows a token and then fails when its port is in use, for example by the page of `trickdrill up`. It says so first,
+  changes nothing, and gives a command with a free port.
+- A later start says which data folder it uses, that the token from the first start still counts, and how to make a new one.
+- Signing in to the server no longer signs you out of the page of `trickdrill up` on the same machine, or the other way round.
+- After `join`, the laptop and the page say what comes next: `trickdrill up`.
+
 ## 0.1.0
 
 The first release. Early: no outside security firm has tested it yet. [What it can miss](https://github.com/miteshpant/trickDrill#what-it-can-miss).

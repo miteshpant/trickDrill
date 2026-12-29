@@ -28,7 +28,7 @@ func (r *rig) as(who, role string) *http.Client {
 	r.srv.mu.Lock()
 	r.srv.sessions[hash(id)] = session{who, role, r.now.Add(time.Hour)}
 	r.srv.mu.Unlock()
-	c.Jar.SetCookies(u, []*http.Cookie{{Name: cookie, Value: id, Path: "/"}})
+	c.Jar.SetCookies(u, []*http.Cookie{{Name: r.srv.cookie(), Value: id, Path: "/"}})
 	return c
 }
 

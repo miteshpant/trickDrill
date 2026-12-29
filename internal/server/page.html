@@ -17,7 +17,7 @@
 <form method="post" action="/laptops/new" class="card"><label for="o">Who does it belong to?</label><input id="o" name="owner" placeholder="ana@example.com" maxlength="120" autofocus required>{{with .Problem}}<p class="problem" role="alert">{{.}}</p>{{end}}<button>Make a code</button></form></main></body></html>{{end}}
 
 {{define "code"}}{{template "top"}}<title>Code · TrickDrill</title></head><body>{{template "bar" .}}<main class="narrow"><h1>Code for {{.Owner}}</h1>
-<div class="card"><p>Run this on the laptop. It works once, within 24 hours, and is not shown again.</p><pre>{{.Command}}</pre></div><p><a href="/">Back to findings</a></p></main></body></html>{{end}}
+<div class="card"><p>Run this on the laptop. It works once, within 24 hours, and is not shown again.</p><pre>{{.Command}}</pre><p>Then this, so that it plants the fake keys and starts to watch:</p><pre>trickdrill up</pre></div><p><a href="/">Back to findings</a></p></main></body></html>{{end}}
 
 {{define "home"}}{{template "top"}}<meta http-equiv="refresh" content="20"><title>Findings · TrickDrill</title></head><body>{{template "bar" .}}<main>
 {{with .Broken}}<p class="problem" role="alert"><b>The history was changed from outside.</b> {{.}}. Findings may be missing or false. Compare with a backup.</p>{{end}}{{with .Trouble}}<p class="problem" role="alert">Alerts are not getting through ({{$.Waiting}} waiting): {{.}}</p>{{end}}

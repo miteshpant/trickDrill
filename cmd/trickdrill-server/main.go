@@ -12,6 +12,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,7 +33,7 @@ func main() {
 }
 
 func run() error {
-	data := flag.String("data", "trickdrill-data", "folder for the server's data")
+	data := flag.String("data", dataFolder, "folder for the server's data")
 	listen := flag.String("listen", "127.0.0.1:8088", "address to listen on")
 	url := flag.String("url", "", "how laptops reach it, for example https://trickdrill.example.com")
 	cert := flag.String("tls-cert", "", "certificate file")
@@ -136,6 +140,13 @@ func run() error {
 			return err
 		}
 	}
+	var ln net.Listener
+	if !*accept && !*reset { // before the data: a token must not be made and shown, and then not start
+		if ln, err = listenOn(*listen, *data); err != nil {
+			return err
+		}
+		defer ln.Close()
+	}
 	store, token, err := server.Open(*data, time.Now)
 	if err != nil {
 		return err
@@ -160,6 +171,9 @@ func run() error {
 		err = store.SetAdminToken(own)
 	case token != "":
 		fmt.Printf("Administrator token, shown once and stored hashed:\n\n  %s\n\n", token)
+	default:
+		fmt.Printf("Sign in with the administrator token that the first start showed (data folder: %s).\n"+
+			"If you do not have it, stop this server and run: trickdrill-server%s --new-admin-token\n\n", whole(*data), dataFlag(*data))
 	}
 	if err != nil {
 		store.Close()
@@ -184,11 +198,6 @@ func run() error {
 	s.Sending, s.Version = sending, version
 	h := &http.Server{Addr: *listen, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 14}
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		store.Close()
-		return err
-	}
 	fmt.Println("TrickDrill server at", *url)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -224,4 +233,53 @@ func run() error {
 		err = nil
 	}
 	return errors.Join(err, store.Close())
+}
+
+const dataFolder = "trickdrill-data"
+
+// listenOn takes the address. If something else has it, it says what to run
+// instead: often that is the page of "trickdrill up" on the same laptop.
+func listenOn(addr, data string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err == nil || !taken(err) {
+		return ln, err
+	}
+	host, _, _ := net.SplitHostPort(addr)
+	for p := 8200; p < 8300; p++ {
+		other := net.JoinHostPort(host, strconv.Itoa(p))
+		if l, err := net.Listen("tcp", other); err == nil {
+			l.Close()
+			return nil, fmt.Errorf(`something else on this machine already uses %s.
+It can be your own page from "trickdrill up", or a server that is running already. Nothing was started or changed.
+
+To use another port, start it with this, plus your other options:
+
+  trickdrill-server%s --listen %s
+
+Laptops that joined at the old address do not follow; they must join again.`, addr, dataFlag(data), other)
+		}
+	}
+	return nil, err
+}
+
+func taken(err error) bool {
+	const windows = syscall.Errno(10048) // WSAEADDRINUSE, which Go does not map
+	return errors.Is(err, syscall.EADDRINUSE) || runtime.GOOS == "windows" && errors.Is(err, windows)
+}
+
+func dataFlag(data string) string {
+	if data == dataFolder {
+		return ""
+	}
+	if strings.ContainsAny(data, " '\"$&;()\\`*?") {
+		return ` --data "` + data + `"`
+	}
+	return " --data " + data
+}
+
+func whole(path string) string {
+	if p, err := filepath.Abs(path); err == nil {
+		return p
+	}
+	return path
 }

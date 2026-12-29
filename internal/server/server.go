@@ -330,7 +330,14 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-const cookie = "trickdrill"
+// cookie has the port in its name: a browser sends the cookies of 127.0.0.1 to
+// every port there, so two of our pages would sign each other out.
+func (s *Server) cookie() string {
+	if u, err := url.Parse(s.URL); err == nil && u.Port() != "" {
+		return "trickdrill-" + u.Port()
+	}
+	return "trickdrill"
+}
 
 func (s *Server) secure() bool { return strings.HasPrefix(s.URL, "https://") }
 
@@ -345,7 +352,7 @@ func (s *Server) start(w http.ResponseWriter, who, role string) {
 	}
 	s.sessions[hash(id)] = session{who, role, now.Add(12 * time.Hour)}
 	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: cookie, Value: id, Path: "/", HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode, MaxAge: 12 * 3600})
+	http.SetCookie(w, &http.Cookie{Name: s.cookie(), Value: id, Path: "/", HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode, MaxAge: 12 * 3600})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -362,12 +369,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(cookie); err == nil {
+	if c, err := r.Cookie(s.cookie()); err == nil {
 		s.mu.Lock()
 		delete(s.sessions, hash(c.Value))
 		s.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure()})
+	http.SetCookie(w, &http.Cookie{Name: s.cookie(), Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.secure()})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -381,7 +388,7 @@ func (s *Server) in(strict bool, f func(http.ResponseWriter, *http.Request, sess
 
 func (s *Server) only(who []string, f func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(cookie)
+		c, err := r.Cookie(s.cookie())
 		var me session
 		if err == nil {
 			s.mu.Lock()

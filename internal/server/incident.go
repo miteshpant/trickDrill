@@ -450,7 +450,7 @@ func (s *Server) attention(me session, ls []Laptop, rules Rules) (out []Attentio
 		case silent:
 			quiet = append(quiet, Attention{"medium", "Nothing heard since " + l.Seen.UTC().Format("2006-01-02 15:04") + " UTC", who, "Ask the owner. If the laptop was replaced, remove it below", ""})
 		case l.FakeKeys == 0:
-			stopped = append(stopped, Attention{"medium", "It has no fake keys, so a theft would not show", who, "Ask the owner to run: trickdrill plant", ""})
+			stopped = append(stopped, Attention{"medium", "It has no fake keys, so a theft would not show", who, "Ask the owner to run: trickdrill up", ""})
 		}
 		if silent {
 			continue // the rest is about a laptop that works
