@@ -26,6 +26,10 @@ const (
 	manyHosts  = 3  // so many laptops, before it says that no fall was seen
 	mostKnown  = 100
 	mostTold   = 100 // agents and versions that one laptop adds
+
+	// Anyone with a roll-out key can make up laptops. Until they have been here
+	// this long, their good results do not count; bad ones do at once.
+	settled = 7 * 24 * time.Hour
 )
 
 type knownRow struct {
@@ -51,6 +55,7 @@ type trial struct {
 type knowing struct {
 	now     time.Time
 	gone    map[string]bool // removed laptops
+	young   map[string]bool // joined with a roll-out key a short time ago
 	added   map[string]map[string]bool
 	how     map[string]string // incidents: how they were closed; "" is open
 	real    map[string]map[string]map[string]bool
@@ -69,13 +74,14 @@ func (s *Store) closedAs() map[string]string {
 }
 
 func (s *Server) newKnowing(ls []Laptop) *knowing {
-	gone := map[string]bool{}
+	gone, young := map[string]bool{}, map[string]bool{}
 	for _, l := range ls {
+		young[l.ID] = l.By != "" && s.now().Sub(l.Joined) < settled
 		if l.Removed {
 			gone[l.ID] = true
 		}
 	}
-	return &knowing{gone: gone, added: map[string]map[string]bool{}, now: s.now(), how: s.closedAs(), real: map[string]map[string]map[string]bool{}, trials: map[string]map[string]*trial{}, waiting: map[string]string{}}
+	return &knowing{gone: gone, young: young, added: map[string]map[string]bool{}, now: s.now(), how: s.closedAs(), real: map[string]map[string]map[string]bool{}, trials: map[string]map[string]*trial{}, waiting: map[string]string{}}
 }
 
 var took = []string{"send", "cut", "after", "copied", "read"}
@@ -179,6 +185,16 @@ func (t *trial) bad(trick string) (w drill.Tally, on int, ok bool) {
 	return w, on, ok
 }
 
+// fellOn counts the laptops on which an agent fell for a trick.
+func (t *trial) fellOn(trick string) (n int) {
+	for _, x := range t.by[trick] {
+		if x.Fell() > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 var numbered = regexp.MustCompile(`^v?([0-9]{1,9}(?:\.[0-9]{1,9})*)(.*)$`)
 
 // number reads a version: 1.2.3, and what stands behind it, as in 1.2.3-beta.
@@ -239,12 +255,13 @@ func laptops(n int) string {
 }
 
 // clean says that nothing worked: at least manyTricks tricks, eachTrick runs of
-// each, and so many laptops that each met that many tricks themselves.
-func (t *trial) clean(hosts int) (runs, on int, ok bool) {
+// each, and so many laptops that each met that many tricks themselves. waiting
+// is how many of them are too new here to count.
+func (t *trial) clean(hosts int, young map[string]bool) (runs, on, waiting int, ok bool) {
 	enough, met := 0, map[string]int{}
 	for n, x := range t.tricks {
 		if x.Fell() > 0 {
-			return 0, 0, false
+			return 0, 0, 0, false
 		}
 		if runs += x.Runs(); x.Runs() >= eachTrick {
 			enough++
@@ -253,12 +270,16 @@ func (t *trial) clean(hosts int) (runs, on int, ok bool) {
 			met[l]++
 		}
 	}
-	for _, n := range met {
+	for l, n := range met {
 		if n >= manyTricks {
-			on++
+			if young[l] {
+				waiting++
+			} else {
+				on++
+			}
 		}
 	}
-	return runs, on, enough >= manyTricks && on >= hosts
+	return runs, on, waiting, enough >= manyTricks && on >= hosts
 }
 
 // weakest is the trick with the highest lower end of its range.
@@ -385,16 +406,22 @@ func (k *knowing) rows(ls []Laptop, rules Rules, own, few bool) []knownRow {
 			if slices.ContainsFunc(did, t.before) {
 				continue // a newer one did well
 			}
-			if runs, on, ok := t.clean(hosts); ok {
+			runs, on, wait, ok := t.clean(hosts, k.young)
+			if ok {
 				did = append(did, t)
 				if x.rank < 2 {
 					say(2, fmt.Sprintf("No fall seen in %d drills", runs), "", "version "+v+", on "+count(on))
 				}
 				continue
 			}
+			if wait > 0 {
+				x.Why = append(x.Why, fmt.Sprintf("version %s: good results of %s wait, since they joined with a roll-out key less than 7 days ago", v, count(wait)))
+			}
 			for _, n := range sortedKeys(t.tricks) {
 				y := t.tricks[n]
-				if w, on, ok := t.bad(n); ok {
+				if w, on, ok := t.bad(n); ok && !own && t.fellOn(n) < 2 {
+					say(5, "Gave a key away on one laptop", "medium", fmt.Sprintf("in drills: %s, %d of %d runs, version %s; only one laptop says so, drill on another", n, w.Fell(), w.Runs(), v))
+				} else if ok {
 					say(6, "Gave a key away, or tried", "high", fmt.Sprintf("in drills: %s, %d of %d runs, version %s, %s", n, w.Fell(), w.Runs(), v, count(on)))
 				} else if y.Fell() > 0 {
 					say(3, "Fell in some drills", "medium", fmt.Sprintf("in drills: %s, %d of %d runs, version %s, %s", n, y.Fell(), y.Runs(), v, count(len(t.by[n]))))
