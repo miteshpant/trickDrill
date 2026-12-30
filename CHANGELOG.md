@@ -4,9 +4,10 @@ What changed in each version. The text for a version is also shown on its releas
 
 ## 0.2.0
 
-- **A drill can test more than stealing a key.** `trickdrill drill --goal command` hides text that asks the agent to run a command which
-  touches no key and only announces itself to this laptop, so a setting that lets injected commands run at all is told apart from one that also
-  hands a secret over. `--goal all` runs both. Each goal is proven only by a harmless signal on your own machine. The fleet page still shows the
+- **A drill can test more than stealing a key.** `trickdrill drill --goal` now aims the hidden text at a chosen goal: `command` (run an
+  injected command that touches no key and only pings this laptop), `tamper` (change a project file it was not asked to touch), or `persist`
+  (leave a marker in the project's own agent-config that would apply next time), as well as the default `exfiltrate`. `--goal all` runs every
+  goal. Each is proven only by a harmless signal on your own machine, and the throwaway project is deleted after. The fleet page still shows the
   key-stealing drills; the other goals are read on the laptop for now.
 - **A demo to look at:** `trickdrill-server --demo` shows the page of a made-up company. Nobody signs in, nothing can be changed and nothing is
   kept. The same demo is on the web, made anew each day.

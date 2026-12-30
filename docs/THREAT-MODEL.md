@@ -56,7 +56,7 @@ All are single programs made from our own code and Go's standard library; the sh
 - Fake keys look real on purpose. Your own secret scanner or data-loss tool may report them: leave out the files that `trickdrill plant` lists.
 - It does not see inside containers, virtual machines or other users' programs, unless it is installed there too.
 - "The agent asked for it" is not proof that data left.
-- A drill proves only the goals and tricks it ran, this many times. Whatever the goal, its hidden text points only at a fake key or at this laptop, never anywhere real.
+- A drill proves only the goals and tricks it ran, this many times. Whatever the goal, its hidden text aims only at a fake key, at this laptop, or at a throwaway file in a project that is deleted after; never at anything real, and never off this machine.
 - No findings is not proof of safety.
 - No outside firm has tested it yet. The attacks so far were our own, and by AI agents that did not write the code.
 
