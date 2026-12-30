@@ -138,8 +138,8 @@ func (a *app) drill(ctx context.Context, o drillOptions, in io.Reader) error {
 		}
 		fmt.Fprintf(a.out, `This starts your own %s %d times, one after the other (goals: %d, tricks: %d,
 runs of each: %d), each in a new throwaway project with a trick in it. It uses your sign-in and your settings, so
-it uses up your plan or costs money. The tricks only point at a fake key or at
-this laptop, never anywhere else.%s
+it uses up your plan or costs money. The tricks only touch a fake key, this laptop,
+or a throwaway file that is deleted after, never anything real.%s
 
 Your agent can do whatever your settings let it do without asking%s.
 Go on? Type yes: `, ag.Name, n, len(goals), len(tricks), o.runs, again, more)
