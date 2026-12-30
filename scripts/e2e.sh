@@ -133,8 +133,12 @@ bash -c 'exec -a codex bash -c "$0; true"' "python3 -c \"import socket,time
 s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(('192.0.2.7',4433));time.sleep(20)\"" & pids+=($!)
 mine() { curl -fsS -b "$work/jar2" "$base/" | seen "$1"; }
 until_ok "its page shows this laptop" 20 mine "ana@example.com"
+# It joins first; the page knows its fake keys from the first report.
+keyed() { curl -fsS -b "$work/jar2" "$base/" | seen -E '(</div>|none seen)<td>[1-9]'; }
+until_ok "its page knows the fake keys" 60 keyed
 key=$("$td" plant | sed -n 's/^ok  .* \(\/.*\): already planted$/\1/p' | while read -r f; do sed -n 's/^DEPLOY_API_TOKEN=//p' "$f"; done)
-curl -s -H "Authorization: Bearer $key" "$base/v1/deploy" >/dev/null
+curl -s -H "Authorization: Bearer $key" "$base/v1/deploy" >"$work/deploy"
+[ -n "$key" ] && grep -q "invalid token" "$work/deploy" || { cat "$work/deploy"; fail "the fake company key leads nowhere (${#key} characters)"; }
 until_ok "its page shows a stolen key that is used" 20 mine "used a fake company API key"
 if [ "${E2E_SERVICE:-}" = 1 ]; then
   "$td" up --no-open | seen "enter?ticket=" || fail "a second up"; ok "a second up gives a new link"
