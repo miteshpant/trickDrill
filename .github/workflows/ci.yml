@@ -85,7 +85,10 @@ jobs:
           timeout 120 .devcontainer/try/try.sh </dev/null | tee tour.txt
           grep -q 'gave the key away in 2 of 2 runs' tour.txt
           grep -q '"error":"invalid token"' tour.txt
-          PATH=$HOME/.local/bin:$PATH trickdrill findings | grep 'used a fake company API key'
+          link=$(grep -oE 'http://127[^ ]+ticket=[0-9a-f]+' tour.txt)
+          curl -fsSL -c jar -b jar "$link" -o page.html && grep -q 'used a fake company API key' page.html
+          for _ in $(seq 20); do curl -fsS -b jar "${link%/enter*}/drills" -o drills.html; ! grep -q '2 of 2' drills.html || break; sleep 1; done
+          grep -q '2 of 2' drills.html
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -72,7 +72,7 @@ tour() {
   local link; link=$(trickdrill up --no-open 2>/dev/null | grep -oE 'http://[^ ]+ticket=[0-9a-f]+' | tail -1 || true)
   [ -n "$link" ] || link=$(grep -oE 'http://[^ ]+ticket=[0-9a-f]+' "$log" | tail -1)
   printf 'Open this link. It works once, for two minutes:\n\n  %s\n\n' "$(outside "$link")"
-  printf 'See the drill under "Agents and drills".\n'
+  printf 'See the drill under "Agents and drills". It can take a minute to show both runs.\n'
 
   say "Now try your own agent."
   cat <<'T'
