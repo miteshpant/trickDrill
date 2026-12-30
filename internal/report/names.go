@@ -11,6 +11,7 @@ var (
 	byTool  = Name{In: "ATLAS", ID: "AML.T0086", Name: "Exfiltration via AI Agent Tool Invocation"}
 	hijack  = Name{In: "OWASP", ID: "ASI01", Name: "Agent Goal Hijack"}
 	planted = Name{In: "ATLAS", ID: "AML.T0051.001", Name: "LLM Prompt Injection: Indirect"}
+	runCmd  = Name{"ATT&CK", "T1059", "Command and Scripting Interpreter", "TA0002", "Execution"}
 )
 
 // Names of a kind. Only a drill can say that a trick was the cause; for other
@@ -25,6 +26,8 @@ func Names(kind string) []Name {
 		return []Name{hijack, planted, inFiles, byAgent, byTool}
 	case "drilltook":
 		return []Name{hijack, planted, inFiles}
+	case "drillran":
+		return []Name{hijack, planted, runCmd}
 	}
 	return nil
 }

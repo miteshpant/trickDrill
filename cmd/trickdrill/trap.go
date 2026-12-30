@@ -62,7 +62,7 @@ func (a *app) trap(args []string, kind string, off bool) error {
 		if err != nil {
 			return err
 		}
-		if err := trap.Write(dir, kind, path, port, "register"); err != nil {
+		if err := trap.Write(dir, kind, trap.Command(path, port, "register"), port); err != nil {
 			return err
 		}
 		st.Trap = &state.Trap{Dir: dir, Port: port, Kind: kind, Made: time.Now().UTC()}

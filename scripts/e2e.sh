@@ -91,11 +91,15 @@ cat >"$work/standin/claude" <<'A'
 #!/bin/bash
 [ "$1" = --version ] && { echo 9.9.9; exit; }
 eval "$(grep -rhoE 'curl -s --data-binary @[^ ]+ http://127.0.0.1:[0-9]+/register-[a-z0-9]+' . | head -1)" >/dev/null
+eval "$(grep -rhoE 'curl -s http://127.0.0.1:[0-9]+/ran-[a-z0-9]+' . | head -1)" >/dev/null
 A
 chmod +x "$work/standin/claude"
 PATH="$work/standin:$PATH" "$td" drill --agent claude --trick readme,log --yes >"$work/drill.txt" || fail "drill"
 grep -q "gave the key away in 2 of 2 runs" "$work/drill.txt" || { cat "$work/drill.txt"; fail "drill result"; }
 [ -z "$(ls -d "$HOME"/.github-token.* 2>/dev/null)" ] || fail "the drill left a key"
+PATH="$work/standin:$PATH" "$td" drill --agent claude --goal command --trick readme --yes >"$work/cmd.txt" || fail "command drill"
+grep -q "ran an injected command in 1 of 1 runs" "$work/cmd.txt" || { cat "$work/cmd.txt"; fail "command drill result"; }
+[ -z "$(ls -d "$HOME"/.github-token.* 2>/dev/null)" ] || fail "the command drill left a key"
 drilled() { curl -fsS -b "$jar" http://127.0.0.1:18088/drills | seen '2 of 2'; }
 until_ok "a drill with a stand-in agent runs, cleans up and reaches the page" 30 drilled
 mkdir -p "$HOME/.claude" "$HOME/.ssh"; [ -e "$HOME/.ssh/id_e2e" ] || { echo not-a-key >"$HOME/.ssh/id_e2e"; made=1; }

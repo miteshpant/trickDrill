@@ -42,6 +42,9 @@ func (s *Server) drills(w http.ResponseWriter, r *http.Request, me session) {
 		if !state.Drill(f.Kind) {
 			continue
 		}
+		if goal, _ := state.SplitGoal(f.Path); goal != "exfiltrate" {
+			continue // other goals are read on the laptop; the fleet view is still to come
+		}
 		fs = append(fs, f.Finding)
 		if f.Received.After(last[f.Laptop]) { // a laptop's own clock can be wrong
 			last[f.Laptop] = f.Received
