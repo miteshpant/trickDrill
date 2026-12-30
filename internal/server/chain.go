@@ -243,28 +243,22 @@ func discard(t *os.File) {
 
 // take puts a new file in the place of the chain's.
 func (c *chain) take(t *os.File) error {
-	err := t.Sync()
-	if e := t.Close(); err == nil { // Windows renames no open file
-		err = e
-	}
-	if err == nil {
-		err = os.Rename(t.Name(), c.path)
-	}
-	if err != nil {
+	if err := errors.Join(t.Sync(), t.Close()); err != nil {
 		os.Remove(t.Name())
 		return err
 	}
-	f, err := os.OpenFile(c.path, os.O_RDWR, 0o600)
+	c.f.Close() // Windows replaces no open file
+	failed := os.Rename(t.Name(), c.path)
+	if failed != nil {
+		os.Remove(t.Name())
+	}
+	f, err := os.OpenFile(c.path, os.O_RDWR, 0o600) // the old one, if that failed
 	if err != nil {
-		return err
+		return errors.Join(failed, err)
 	}
-	if _, err := f.Seek(0, io.SeekEnd); err != nil {
-		f.Close()
-		return err
-	}
-	c.f.Close()
 	c.f = f
-	return nil
+	_, err = f.Seek(0, io.SeekEnd)
+	return errors.Join(failed, err)
 }
 
 // shorter is a copy of a chain's file without its first lines.

@@ -365,12 +365,12 @@ func (s *Store) AcceptHistory() error {
 	}
 	why, first := s.m.Broken, s.findings.base.Count
 	redo := func(c *chain, recs []any) error {
+		c.f.Close() // Windows renames no open file
 		os.Rename(c.path, c.path+".changed-"+s.now().UTC().Format(copyTime))
 		n, _, err := openChain(c.path, Mark{Count: max(c.head.Count, known(c, s))}, Mark{}, nil, func([]byte) error { return nil })
 		if err != nil {
 			return err
 		}
-		c.f.Close()
 		*c = *n
 		return c.add(recs...)
 	}

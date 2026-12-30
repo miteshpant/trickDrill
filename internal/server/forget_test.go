@@ -186,3 +186,25 @@ func TestErasedAlsoFromWhatWasPutAside(t *testing.T) {
 		t.Error(broken)
 	}
 }
+
+// The new file cannot take the place of the old one: nothing is lost, and
+// laptops go on reporting.
+func TestForgetThatFailsLosesNothing(t *testing.T) {
+	r := newRig(t)
+	l := r.join("ana@example.com")
+	r.stock(l, 5)
+	c := r.st.findings
+	gone, err := os.CreateTemp(r.dir, "state-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(gone.Name())
+	if err := c.take(gone); err == nil {
+		t.Skip("this system renames a file that is gone")
+	}
+	r.stock(l, 5)
+	r.st.Flush()
+	if out, err := CheckHistory(r.dir, nil); err != nil || !strings.Contains(out, "10 findings, unbroken") {
+		t.Fatal(out, err)
+	}
+}
