@@ -21,6 +21,9 @@ func TestAlertCommand(t *testing.T) {
 	if _, err := l.run("alert", "http://not.secure/x"); err == nil {
 		t.Fatal("a non-https webhook should be refused")
 	}
+	if _, err := l.run("alert", "https://"); err == nil {
+		t.Fatal("an https URL with no host should be refused")
+	}
 	l.must("alert", "https://hooks.example.com/abc")
 	if out := l.must("alert"); !strings.Contains(out, "https://hooks.example.com/abc") {
 		t.Fatalf("show after set: %s", out)

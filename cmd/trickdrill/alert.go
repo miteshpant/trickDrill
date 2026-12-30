@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -45,8 +46,9 @@ func (a *app) alertCommand(url string, off, test bool) error {
 			}
 			return nil
 		default:
-			if !strings.HasPrefix(url, "https://") {
-				return errors.New("the webhook must start with https://")
+			u, err := neturl.Parse(url)
+			if err != nil || u.Scheme != "https" || u.Host == "" {
+				return errors.New("the webhook must be a full https:// URL, like https://hooks.example.com/...")
 			}
 			st.AlertTo = url
 			fmt.Fprintln(a.out, "Saved. While TrickDrill watches, an agent that reaches or sends a fake key posts here. Test it: trickdrill alert --test")
