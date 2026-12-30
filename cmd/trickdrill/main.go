@@ -527,20 +527,31 @@ func (a *app) watch(ctx context.Context, once, asJSON bool, every time.Duration)
 	}
 	news := make(chan struct{}, 1)
 	noted := map[string]bool{}
-	found := func(fs []state.Finding) {
-		if len(fs) == 0 {
-			return
-		}
-		a.show(fs, asJSON, asJSON)
+	tell := func() { // the next report goes out at once
 		select {
 		case news <- struct{}{}:
 		default:
 		}
 	}
+	found := func(fs []state.Finding) {
+		if len(fs) == 0 {
+			return
+		}
+		a.show(fs, asJSON, asJSON)
+		tell()
+	}
 	s := agents.Scanner{Home: a.home, Machine: a.machine, Now: time.Now}
+	had := -1 // findings when we last looked
 	scan := func() error {
 		var fs []state.Finding
+		drilled := false
 		err := a.store.With(func(st *state.State, save func() error) error {
+			// A drill is a command of its own and writes to the same file. What it
+			// found goes out now, not with the next minute's report.
+			if had >= 0 && had < len(st.Findings) {
+				drilled = slices.ContainsFunc(st.Findings[had:], func(f state.Finding) bool { return state.Drill(f.Kind) })
+			}
+			defer func() { had = len(st.Findings) }()
 			// Who reads our own file knows which keys are fake. We cannot keep it from
 			// a program of the same user, so an agent that asks for it is shown.
 			known := st.Known()
@@ -565,6 +576,9 @@ func (a *app) watch(ctx context.Context, once, asJSON bool, every time.Duration)
 			return nil
 		})
 		found(fs)
+		if drilled {
+			tell()
+		}
 		return err
 	}
 	tr := newTracker()

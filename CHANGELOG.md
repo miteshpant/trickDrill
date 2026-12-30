@@ -8,6 +8,7 @@ What changed in each version. The text for a version is also shown on its releas
   kept. The same demo is on the web, made anew each day.
 - **Try it on a throwaway computer:** the README has a link that opens a GitHub Codespace with TrickDrill and a two-minute tour.
 - `--agent "My agent"` for a drill keeps the spaces in the name. It was shown as "Myagent"; its earlier drills stay under that name.
+- The results of a drill are on the page after a few seconds. It took up to a minute.
 - The reason in "can reach more than before" is readable again: its words had run together.
 - The links above the findings no longer stick out of the page on a phone.
 
