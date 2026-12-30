@@ -1,5 +1,5 @@
 {{define "top"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css">{{end}}
-{{define "bar"}}<header><a class="brand" href="/">TrickDrill</a><form method="post" action="/logout"><span>{{.Me}}</span><button class="plain">Sign out</button></form></header>{{end}}
+{{define "bar"}}{{if .Demo}}<header><a class="brand" href="/">TrickDrill</a><a href="https://github.com/miteshpant/trickDrill">Get TrickDrill</a></header><p class="demo"><b>Demo.</b> This company, its people, its AI agents and their results are made up. You can look at everything and change nothing.</p>{{else}}<header><a class="brand" href="/">TrickDrill</a><form method="post" action="/logout"><span>{{.Me}}</span><button class="plain">Sign out</button></form></header>{{end}}{{end}}
 
 {{define "turn"}}{{if gt .Pages 1}}<nav class="turn" aria-label="Pages of this table"><span>{{.From}} to {{.To}} of {{.Total}}</span>{{with .First}}<a href="{{.}}">First</a>{{end}}{{with .Previous}}<a href="{{.}}" rel="prev">Previous</a>{{end}}<span>Page {{.Page}} of {{.Pages}}</span>{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}{{with .Last}}<a href="{{.}}">Last</a>{{end}}</nav>{{end}}{{end}}
 

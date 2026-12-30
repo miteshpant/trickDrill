@@ -98,3 +98,36 @@ func TestBusyPortKeepsTheDataOption(t *testing.T) {
 		t.Fatalf("%s", out)
 	}
 }
+
+// The demo must neither touch a real server's folder nor take its options.
+func TestDemoLeavesARealServerAlone(t *testing.T) {
+	dir := t.TempDir()
+	starts(t, dir, freeAddr(t))
+	before, err := os.ReadFile(filepath.Join(dir, dataFolder, "server.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := starts(t, dir, freeAddr(t), "--demo"); strings.Contains(out, "tdu_") || !strings.Contains(out, "made-up company") {
+		t.Error("the demo said", out)
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, dataFolder, "server.json")); !bytes.Equal(before, after) {
+		t.Error("the demo changed a real server's data")
+	}
+	for _, o := range [][]string{{"--new-admin-token"}, {"--accept-history"}, {"--sso", "x"}, {"--send", "x"}, {"--backup", "x"}, {"--import", "x"}, {"--keep-days", "0"}, {"--canary-url", "https://x.example.com"}} {
+		if out, err := command(t, dir, append([]string{"--demo"}, o...)...).CombinedOutput(); err == nil || !strings.Contains(string(out), o[0]+" does not go with --demo") {
+			t.Error(o, string(out))
+		}
+	}
+	if out, err := command(t, dir, "--demo", "--listen", "0.0.0.0:0").CombinedOutput(); err == nil || !strings.Contains(string(out), "https") {
+		t.Error("it went public without https:", string(out))
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}

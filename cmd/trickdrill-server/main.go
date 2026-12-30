@@ -50,9 +50,21 @@ func run() error {
 	restore := flag.String("restore", "", "unpack a backup into the --data folder, which must be new, and stop")
 	send := flag.String("send", "", "file that says where findings and reports go by themselves")
 	reset := flag.Bool("new-admin-token", false, "make a new administrator token, print it and stop")
+	demo := flag.Bool("demo", false, "show the page of a made-up company, without a sign-in; nothing can be changed and nothing is kept")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flag.Arg(0))
+	}
+	if *demo { // it must not touch a real server's data, nor look as if it kept something
+		var wrong string
+		flag.Visit(func(f *flag.Flag) {
+			if !strings.Contains(" demo data listen url tls-cert tls-key behind-proxy ", " "+f.Name+" ") {
+				wrong = f.Name
+			}
+		})
+		if wrong != "" {
+			return fmt.Errorf("--%s does not go with --demo", wrong)
+		}
 	}
 	if (*cert == "") != (*key == "") {
 		return errors.New("--tls-cert and --tls-key go together")
@@ -147,6 +159,38 @@ func run() error {
 		}
 		defer ln.Close()
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	web := &http.Server{Addr: *listen, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 14}
+	serve := func() error {
+		err := error(nil)
+		if *cert != "" {
+			err = web.ServeTLS(ln, *cert, *key)
+		} else {
+			err = web.Serve(ln)
+		}
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		return err
+	}
+	if *demo {
+		d, err := server.NewDemo(*url, version, *data)
+		if err != nil {
+			return err
+		}
+		web.Handler = d
+		go d.Run(ctx)
+		go func() {
+			<-ctx.Done()
+			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			web.Shutdown(c)
+		}()
+		fmt.Printf("A made-up company to look at: %s\nNobody signs in, nothing can be changed, and nothing is kept. Stop it with Ctrl+C.\n", *url)
+		return serve()
+	}
 	store, token, err := server.Open(*data, time.Now)
 	if err != nil {
 		return err
@@ -196,11 +240,8 @@ func run() error {
 	s := server.New(store, *url)
 	s.SSO, s.CanaryURL, s.Proxy = sso, *canary, *proxy
 	s.Sending, s.Version = sending, version
-	h := &http.Server{Addr: *listen, Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second,
-		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 14}
+	web.Handler = s.Handler()
 	fmt.Println("TrickDrill server at", *url)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	go s.Alerts(ctx)
 	go s.Send(ctx)
 	go func() {
@@ -219,20 +260,12 @@ func run() error {
 			case <-ctx.Done():
 				c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
-				h.Shutdown(c)
+				web.Shutdown(c)
 				return
 			}
 		}
 	}()
-	if *cert != "" {
-		err = h.ServeTLS(ln, *cert, *key)
-	} else {
-		err = h.Serve(ln)
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		err = nil
-	}
-	return errors.Join(err, store.Close())
+	return errors.Join(serve(), store.Close())
 }
 
 const dataFolder = "trickdrill-data"
