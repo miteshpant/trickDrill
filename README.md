@@ -13,9 +13,19 @@ People, agents and results in the video are made up.
 > Early version. It has not been tested by an outside security firm yet; see
 > [what it can miss](#what-it-can-miss).
 
-**On this page:** [What you get](#what-you-get) · [Quick start](#quick-start) · [Install](#install) · [Step by step](#step-by-step) ·
+**On this page:** [Try it](#try-it-without-installing) · [What you get](#what-you-get) · [Quick start](#quick-start) · [Install](#install) · [Step by step](#step-by-step) ·
 [Drills](#would-your-agent-fall-for-it) · [Shield](#hold-an-agent-back) · [Many laptops](#many-laptops-one-page) ·
 [What findings mean](#what-the-findings-mean) · [Privacy](#privacy) · [What it can miss](#what-it-can-miss)
+
+## Try it without installing
+
+| | What you see |
+| --- | --- |
+| [**Look at the demo**](https://miteshpant.github.io/trickDrill/) | The page of a made-up company: twelve laptops, three AI agents, and one that gave a key away. Click through all of it. |
+| [**Run it on a throwaway computer**](https://codespaces.new/miteshpant/trickDrill?quickstart=1&devcontainer_path=.devcontainer%2Ftry%2Fdevcontainer.json) | A GitHub Codespace with TrickDrill on it. A fake key is stolen and a pretend agent falls for a trick, on your own page. It takes a few minutes, needs a GitHub account and uses its free hours. |
+
+People, agents and results in both are made up; they say nothing about a real agent. In the Codespace you can also sign in with
+your own agent and see how it does. Delete the Codespace afterwards.
 
 ## What you get
 
@@ -508,6 +518,19 @@ nothing for 15 minutes is shown as **quiet**.
   server is updated.
 - A new server deletes findings after **180 days** (it looks once an hour), and laptops removed that long ago. `--keep-days 90` changes that and
   0 keeps everything. A data folder from a version before this keeps everything unless you say otherwise.
+
+### Show it to someone
+
+```bash
+trickdrill-server --demo
+```
+
+This shows the company page of a made-up company, with nothing to set up and no sign-in: open `http://127.0.0.1:8088`. Nothing can be changed,
+nothing is kept, and your own server's data is not touched. It is new in 0.1.2.
+
+To put it on the web, `scripts/demo-site.py` in the code writes it as plain files that need no server. That is how
+[the public demo](https://miteshpant.github.io/trickDrill/) is made, each day. A demo with a server also works, behind https like a real one;
+then put a limit on visits in front of it.
 
 ### The server with Docker
 

@@ -41,6 +41,7 @@ All are single programs made from our own code and Go's standard library; the sh
 | A colleague with a role | see more than allowed | Checked on the server for every page, file and API; managers get their team only. A reading key without names cannot ask about one person |
 | Someone you shut out by hand | come back because the company's directory still has them | Stays shut out until a person lets them in |
 | A website open in the browser | read the page of `trickdrill up` by giving its own name the address 127.0.0.1 | That page answers only at its own address |
+| A visitor of a public demo (`trickdrill-server --demo`) | reach real data, or change what others see | It holds only a made-up company and does not open the data folder's findings. Only pages for looking are answered, nothing can be sent in, and at most 4 files are made at a time. There is no limit on visits: put a proxy in front |
 | Someone who sends an evidence file | fill the memory of the server | Sizes are limited before anything is kept; two files are checked at a time, each once |
 | **Someone who holds the server** | change the past | Each entry is chained to the one before. A checkpoint **kept somewhere else** shows the change. Without one, it cannot be shown |
 | Someone who holds the server | reach the laptops | Cannot: laptops accept nothing. They can read findings and make false ones |

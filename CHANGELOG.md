@@ -2,6 +2,15 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.1.2
+
+- **A demo to look at:** `trickdrill-server --demo` shows the page of a made-up company. Nobody signs in, nothing can be changed and nothing is
+  kept. The same demo is on the web, made anew each day.
+- **Try it on a throwaway computer:** the README has a link that opens a GitHub Codespace with TrickDrill and a two-minute tour.
+- `--agent "My agent"` for a drill keeps the spaces in the name. It was shown as "Myagent"; its earlier drills stay under that name.
+- The reason in "can reach more than before" is readable again: its words had run together.
+- The links above the findings no longer stick out of the page on a phone.
+
 ## 0.1.1
 
 - `trickdrill-server` no longer shows a token and then fails when its port is in use, for example by the page of `trickdrill up`. It says so first,
