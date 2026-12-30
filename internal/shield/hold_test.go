@@ -4,7 +4,9 @@ package shield
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"math/rand"
 	"net"
 	"net/url"
 	"os"
@@ -401,5 +403,35 @@ func TestLeftByACrashIsHidden(t *testing.T) {
 	p, _, err := NewPlan(home, dir, "/bin/sh", Agent{}, Lists{})
 	if err != nil || !slices.Contains(p.Hidden, left) {
 		t.Error(err, p)
+	}
+}
+
+func TestSecretsUnderAnOrdinaryName(t *testing.T) {
+	b62 := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[rand.Intn(62)]
+		}
+		return string(b)
+	}
+	for range 200 {
+		var env []string
+		for i, v := range []string{"AKIA" + strings.Repeat("Q7", 8), "ghp_" + b62(36), "x ghp_" + b62(36), "github_pat_" + b62(60), "glpat-" + b62(20), "sk-ant-api03-" + b62(40), "sk_" + "live_" + b62(24),
+			"xoxb-1234567890-" + b62(24), "npm_" + b62(36), "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0." + b62(20), "-----BEGIN OPENSSH PRIVATE KEY-----\nx", b62(40), b62(64), strings.Repeat("0a1b", 10), "https://u:p@h/x"} {
+			env = append(env, fmt.Sprintf("SETTING%d=%s", i, v))
+		}
+		if out, gone := (Agent{}).Clean(env, "m"); len(gone) < len(env)-1 || strings.Contains(strings.Join(out, " "), "SETTING0=") { // one in very many random words looks like a name
+			t.Fatal(len(env), gone, out)
+		}
+	}
+	fine := []string{"TERM_PROGRAM_VERSION=3.5.10", "TERM_SESSION_ID=w0t0p0:7B3C9A10-1F2E-4D5C-8B7A-0123456789AB", "ID=7b3c9a10-1f2e-4d5c-8b7a-0123456789ab", "GOFLAGS=-mod=mod -trimpath", "LANG=en_US.UTF-8", "SHELL=/bin/zsh",
+		"JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home", "NVM_BIN=/Users/ana/.nvm/versions/node/v22.11.0/bin", "LS_COLORS=rs=0:di=01;34:ln=01;36:mh=00", "XPC_SERVICE_NAME=application.com.googlecode.iterm2.12345.67890",
+		"PS1=\\u@\\h:\\w\\$ ", "MY_PROJECT=TrickDrillDesktopApplication2026", "IMAGE=ghcr.io/miteshpant/trickdrill-server:0.1.0", "AWS_PROFILE=production-eu-west-1", "GOVERSION=go1.26.4", "HOST=ip-10-0-12-7.eu-west-1.compute.internal"}
+	if out, gone := (Agent{}).Clean(fine, "m"); len(gone) != 0 {
+		t.Error("needed, but left out:", gone, len(out))
+	}
+	// Its own sign-in stays, whatever it looks like.
+	if _, gone := Which("claude").Clean([]string{"ANTHROPIC_API_KEY=sk-ant-api03-" + b62(40)}, "m"); len(gone) != 0 {
+		t.Error(gone)
 	}
 }

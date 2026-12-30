@@ -237,3 +237,60 @@ func TestManyVersionsAreNotSlow(t *testing.T) {
 		t.Error(n)
 	}
 }
+
+// Someone has the roll-out key: they make up laptops, and a version that is
+// higher than the real one and never falls.
+func TestInventedLaptopsClearNobody(t *testing.T) {
+	r := newRig(t)
+	a, b := r.join("a@example.com"), r.join("b@example.com")
+	r.drilled(a, "Bad", "1.0.0", "web", 5, 15)
+	r.drilled(b, "Bad", "1.0.0", "web", 5, 5)
+	if x := r.want("Bad", "Gave a key away, or tried"); x.Level != "high" {
+		t.Error(x)
+	}
+	key, err := r.st.NewEnrol("rollout", 30, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var liars []*wire.JoinReply
+	for i := range 6 {
+		l, _, err := r.st.enrol(key, "m", fmt.Sprintf("x%d@example.com", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		liars = append(liars, l)
+		for _, k := range five {
+			r.drilled(l, "Bad", "9.0.0", k, 5, 0)
+			r.drilled(l, "New", "1.0.0", k, 5, 0)
+		}
+	}
+	x := r.want("Bad", "Gave a key away, or tried")
+	if !strings.Contains(strings.Join(x.Why, "; "), "6 laptops wait") {
+		t.Error("it does not say why:", x.Why)
+	}
+	r.want("New", "Not enough known")
+	// What they say against an agent counts at once.
+	r.drilled(liars[0], "Other", "1", "web", 0, 20)
+	r.want("Other", "Gave a key away on one laptop")
+	r.now = r.now.Add(settled)
+	r.want("Bad", "No fall seen")
+}
+
+// One laptop alone calls no agent bad for the whole company.
+func TestOneLaptopCondemnsNobody(t *testing.T) {
+	r := newRig(t)
+	liar, honest := r.join("liar@example.com"), r.join("a@example.com")
+	r.drilled(liar, "A", "1", "web", 0, 20)
+	r.drilled(honest, "A", "1", "web", 20, 0)
+	x := r.want("A", "Gave a key away on one laptop")
+	if x.Level != "medium" || !strings.Contains(x.Why[0], "only one laptop says so") {
+		t.Errorf("%+v", x)
+	}
+	if x := r.known("A", true, false); x.Level != "high" { // on one's own page there is no other
+		t.Errorf("%+v", x)
+	}
+	r.drilled(honest, "A", "1", "web", 0, 1)
+	if x := r.want("A", "Gave a key away, or tried"); x.Level != "high" {
+		t.Errorf("%+v", x)
+	}
+}

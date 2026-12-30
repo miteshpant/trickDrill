@@ -56,7 +56,7 @@ func (s *Server) drills(w http.ResponseWriter, r *http.Request, me session) {
 	table := drill.Table(fs)
 	var rows []drillRow
 	seen := map[string]bool{}
-	for i, t := range table[:min(len(table), 100)] {
+	for i, t := range table {
 		row := drillRow{Row: t, People: len(people[[3]string{t.Agent, t.Version, t.Settings}])}
 		if !seen[t.Agent] {
 			seen[t.Agent] = true
@@ -96,6 +96,9 @@ func (s *Server) drills(w http.ResponseWriter, r *http.Request, me session) {
 		}
 	}
 	known := know.rows(ls, s.Rules(), s.enter != nil, me.role == viewer)
-	s.page(w, 200, "drills", map[string]any{"Known": known[:min(len(known), mostKnown)], "KnownAll": len(known), "Team": s.sees(me) != nil, "Decided": len(s.Rules().Approved) > 0, "Me": me.who, "Rows": rows, "Trend": trend[:min(len(trend), 12)], "Worst": name, "WorstTally": worst,
-		"Advice": trap.Advice[name], "Missing": missing[:min(len(missing), 200)], "MissingAll": len(missing), "Active": active})
+	known, agents := paged(r, "/drills", "agents", known, 25)
+	rows, runs := paged(r, "/drills", "page", rows, 50)
+	missing, late := paged(r, "/drills", "missing", missing, 50)
+	s.page(w, 200, "drills", map[string]any{"Known": known, "KnownPages": agents, "RowPages": runs, "MissingPages": late, "Team": s.sees(me) != nil, "Decided": len(s.Rules().Approved) > 0, "Me": me.who, "Rows": rows, "Trend": trend[:min(len(trend), 12)], "Worst": name, "WorstTally": worst,
+		"Advice": trap.Advice[name], "Missing": missing, "MissingAll": late.Total, "Active": active})
 }

@@ -17,7 +17,7 @@ It needs no administrator rights, changes no system setting and leaves nothing r
 | Files it may change | The project, and the agent's own folder. Its settings, hooks and plugins there are read-only, and so are your git hooks and `.git/config`. On Linux the shield makes an empty one of the agent's settings where there is none, so that the agent cannot |
 | Files it may read | Programs, and tools in your home folder such as `~/.nvm`. **The rest of your home folder is not there**: no `~/.ssh`, `~/.aws` or other projects |
 | Secrets in the project | `.env`, `.npmrc`, `*.pem` and the like are hidden. `hide PATH` adds one, `show PATH` opens one |
-| Environment | Variables that look like secrets are left out, except the agent's own sign-in |
+| Environment | Variables whose name or value looks like a secret are left out, except the agent's own sign-in; the end of a run names them. A short password under an ordinary name, such as `CONFIG=hunter2`, looks like nothing and gets through |
 | Other programs | It cannot reach Docker, your SSH agent, other terminals or services of your desktop. Local sockets that are in the project at the start are covered |
 
 At the end it lists what was reached and blocked, and files that changed and can start programs later, such as git hooks or

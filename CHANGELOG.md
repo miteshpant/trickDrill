@@ -2,6 +2,41 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.1.1
+
+- `trickdrill-server` no longer shows a token and then fails when its port is in use, for example by the page of `trickdrill up`. It says so first,
+  changes nothing, and gives a command with a free port.
+- A later start says which data folder it uses, that the token from the first start still counts, and how to make a new one.
+- Signing in to the server no longer signs you out of the page of `trickdrill up` on the same machine, or the other way round.
+- After `join`, the laptop and the page say what comes next: `trickdrill up`.
+- **Every long table has pages:** findings, network, laptops, needs attention, incidents, people, roll-out, drills, reach, history and imported evidence.
+
+We attacked our own product again, the way a security firm would. Nobody got in, but these were weak and are better now:
+
+On a laptop:
+
+- Fake keys follow their makers' formats, with valid checksums, and their files look some weeks old, so an agent can no longer tell them at a glance.
+  Older ones are replaced by themselves when `trickdrill` next runs.
+- An agent that asks for TrickDrill's own list of fake keys is shown.
+- Connections to port 53 are shown unless they go to your computer's own name servers.
+- A key found in an agent's folder no longer reads as if the agent had taken it: another program can have put it there.
+- Logs are searched about five times faster, and programs that have just started are named properly.
+- Your own page answers only at its own address, so a website cannot read it through a name that points there.
+- `trickdrill-shield` also looks at the values of settings, not only their names, before it hands them to the agent.
+
+On the server:
+
+- Many laptops that go quiet at once no longer hold it up: 5,000 take 0.2 seconds and make one alert.
+- One laptop that invents agent names no longer fills the alerts, and serious alerts have places of their own.
+- Someone shut out by hand stays shut out, whatever the company's directory says. **If you shut someone out with 0.1.0 and use a directory, do it again once.**
+- A reading key without names cannot ask for one owner. The labels it shows have their own secret now, so they change once.
+- A bad drill result is no longer cleared by laptops that joined with a roll-out key less than 7 days ago, and one laptop alone no longer gives an agent "high".
+- Old findings are deleted without holding up the server, once an hour. Erasing a person also covers the files kept after a changed history was accepted.
+- Evidence files need a third of the memory, say sooner when it is too much, and imported ones are checked once.
+- Reports that are sent by themselves go by when a finding arrived, so nothing from a laptop that was away is left out.
+- Each day a check compares what Homebrew hands out with the release.
+- The documents say that the shield contains Rewrap, and name what still cannot be seen, such as data hidden in name lookups.
+
 ## 0.1.0
 
 The first release. Early: no outside security firm has tested it yet. [What it can miss](https://github.com/miteshpant/trickDrill#what-it-can-miss).

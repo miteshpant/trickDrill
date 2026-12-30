@@ -172,7 +172,7 @@ func TestRawFiles(t *testing.T) {
 	}
 	os.WriteFile(db, []byte("\x00\x01 "+key+" \xff"), 0o600)
 	fs := scan()
-	if len(fs) != 1 || fs[0].Agent != "OpenCode" || fs[0].Kind != detect.Read || fs[0].Confidence != "file" || strings.Contains(fs[0].Session, "/") {
+	if len(fs) != 1 || fs[0].Agent != "OpenCode" || fs[0].Kind != detect.Read || fs[0].Confidence != "file" || fs[0].Says() != "has a "+fs[0].Decoy+" in its files" || strings.Contains(fs[0].Session, "/") {
 		t.Fatalf("%+v", fs)
 	}
 	os.WriteFile(db, []byte("more "+key+" more"), 0o600)

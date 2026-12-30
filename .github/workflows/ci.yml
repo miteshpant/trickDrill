@@ -67,6 +67,7 @@ jobs:
           cache: false
       - run: go build ./... && go vet ./internal/detect ./internal/proc ./internal/netwatch ./internal/sys ./cmd/...
       - run: go test ./internal/detect ./internal/proc ./internal/netwatch ./internal/state ./internal/report ./internal/drill ./internal/agents ./internal/reach
+      - run: go test ./internal/server -run "Forget|Erase|PutAside|History|Quiet|Page|LaptopsPage"
       - run: scripts/e2e-windows.sh
   image:
     runs-on: ubuntu-latest

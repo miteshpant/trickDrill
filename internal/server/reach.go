@@ -55,5 +55,6 @@ func (s *Server) reach(w http.ResponseWriter, r *http.Request, me session) {
 		a, b := fixes[i], fixes[j]
 		return a.sum > b.sum || a.sum == b.sum && a.Agent+a.Says < b.Agent+b.Says
 	})
-	s.page(w, 200, "reach", map[string]any{"Me": me.who, "Rows": rows[:min(len(rows), 500)], "Total": len(rows), "Common": fixes[:min(len(fixes), 10)]})
+	rows, at := paged(r, "/reach", "page", rows, 50)
+	s.page(w, 200, "reach", map[string]any{"Me": me.who, "Rows": rows, "Pages": at, "Common": fixes[:min(len(fixes), 10)]})
 }

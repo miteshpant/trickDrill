@@ -298,10 +298,13 @@ func (s *Server) scimChange(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 	}
-	if old.ID == "" { // known here before the directory was
-		if was := s.person(p.Name); p.Team == "" {
-			p.Team = was.Team
-		}
+	was := s.person(p.Name)
+	if old.ID == "" && p.Team == "" { // known here before the directory was
+		p.Team = was.Team
+	}
+	// Whom a person shut out here, a person lets in again.
+	if p.Barred = old.Barred || was.Barred; p.Barred {
+		p.Blocked = true
 	}
 	if p.Blocked {
 		what += "and shut out "

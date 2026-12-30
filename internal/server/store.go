@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"maps"
 	"net/netip"
@@ -83,6 +84,8 @@ type meta struct {
 	// Directory is the hash of the token for the company's directory.
 	Directory string `json:"directory,omitempty"`
 	Keep      int    `json:"keep_days,omitempty"` // chosen when the folder was made
+	// Mask makes the labels that stand for names, and does nothing else.
+	Mask string `json:"mask_secret,omitempty"`
 
 	Chained          bool   `json:"chained"`
 	Broken           string `json:"broken,omitempty"` // until someone accepts it
@@ -113,7 +116,8 @@ type Store struct {
 	incsOf   map[string][]string // by laptop, the oldest first
 	alerts   map[string]int      // of today, by laptop
 	alertDay string
-	link     string // of the page, for alerts
+	forgot   time.Time // when old findings were last looked for
+	link     string    // of the page, for alerts
 }
 
 const codeLife = 24 * time.Hour
@@ -283,6 +287,9 @@ func (s *Store) loadHistory() error {
 		bad = "older findings are missing, and no action says that they were deleted"
 	}
 	s.regroup()
+	if s.m.Mask == "" {
+		s.m.Mask = secret(32)
+	}
 	s.started = s.now()
 	if s.m.Running { // not closed well, or a backup of a running server: what laptops sent last may be missing
 		for _, l := range s.m.Laptops {
@@ -295,7 +302,7 @@ func (s *Store) loadHistory() error {
 		if err := s.did("TrickDrill", "found the history changed: "+bad); err != nil {
 			return err
 		}
-		s.mail("The server's history was changed from outside: "+bad, true)
+		s.mail("The server's history was changed from outside: "+bad, true, true)
 	}
 	return s.save()
 }
@@ -358,12 +365,12 @@ func (s *Store) AcceptHistory() error {
 	}
 	why, first := s.m.Broken, s.findings.base.Count
 	redo := func(c *chain, recs []any) error {
-		os.Rename(c.path, c.path+".changed-"+s.now().UTC().Format("20060102-150405"))
+		c.f.Close() // Windows renames no open file
+		os.Rename(c.path, c.path+".changed-"+s.now().UTC().Format(copyTime))
 		n, _, err := openChain(c.path, Mark{Count: max(c.head.Count, known(c, s))}, Mark{}, nil, func([]byte) error { return nil })
 		if err != nil {
 			return err
 		}
-		c.f.Close()
 		*c = *n
 		return c.add(recs...)
 	}
@@ -526,7 +533,13 @@ func (s *Store) Remove(id string) error {
 		return errors.New("no such laptop")
 	}
 	l.Removed, l.Token = true, ""
+	s.untell(id)
 	return s.save()
+}
+
+// untell forgets which agents of a laptop were told.
+func (s *Store) untell(id string) {
+	maps.DeleteFunc(s.m.Told, func(k string, _ bool) bool { return strings.HasPrefix(k, id+"/") })
 }
 
 // Report stores what a laptop sent, or fails if the token is not valid. full
@@ -602,27 +615,48 @@ func (s *Store) Report(token string, r wire.Report) (reply wire.ReportReply, err
 
 func secretID() string { return hash(secret(20))[:16] }
 
-// keep stores findings about a laptop and queues the alerts for them first, so
-// that a crash in between cannot lose one.
+// news is what there is to store about one laptop.
+type news struct {
+	l     *Laptop
+	fs    []state.Finding
+	notes []string
+}
+
+// keep stores findings about a laptop.
 func (s *Store) keep(l *Laptop, fs []state.Finding, notes []string) (stored, full int, err error) {
+	return s.keepAll([]news{{l, fs, notes}})
+}
+
+// keepAll stores findings about laptops, all or none, and queues the alerts for
+// them first, so that a crash in between cannot lose one. It writes once,
+// however many laptops there are.
+func (s *Store) keepAll(all []news) (stored, full int, err error) {
 	now := s.now()
-	if len(fs) == 0 && len(notes) == 0 {
+	all = slices.DeleteFunc(all, func(n news) bool { return len(n.fs) == 0 && len(n.notes) == 0 })
+	if len(all) == 0 {
 		return 0, 0, nil // most reports hold nothing new
 	}
-	today := map[string]int{}
-	flooded := map[string]bool{}
+	type count struct {
+		today   map[string]int
+		flooded map[string]bool
+	}
+	counts := map[string]count{}
+	for _, n := range all {
+		counts[n.l.ID] = count{map[string]int{}, map[string]bool{}}
+	}
 	for i := len(s.recs) - 1; i >= 0 && now.Sub(s.recs[i].Received) < 24*time.Hour; i-- {
-		if r := &s.recs[i]; r.Laptop == l.ID {
+		r := &s.recs[i]
+		if c, ok := counts[r.Laptop]; ok {
 			class, _ := limit(r.Finding)
-			today[class]++
+			c.today[class]++
 			if r.Kind == "flood" {
-				flooded[r.Path] = true
+				c.flooded[r.Path] = true
 			}
 		}
 	}
 	var fresh []Record
 	var write []any
-	take := func(f state.Finding) {
+	take := func(l *Laptop, f state.Finding) {
 		// Who and where come from our own record, never from the report.
 		f.Owner, f.Machine = l.Owner, l.Machine
 		if f.Time.After(now) || f.Time.Before(now.AddDate(-1, 0, 0)) {
@@ -634,29 +668,49 @@ func (s *Store) keep(l *Laptop, fs []state.Finding, notes []string) (stored, ful
 		write = append(write, rec)
 		s.have[l.ID+"/"+f.ID] = true
 		class, _ := limit(f)
-		today[class]++
+		counts[l.ID].today[class]++
 		stored++
 	}
-	for _, f := range fs {
+	add := func(l *Laptop, f state.Finding) {
 		if s.have[l.ID+"/"+f.ID] {
-			continue
+			return
 		}
-		if class, most := limit(f); today[class] >= most {
+		c := counts[l.ID]
+		if class, most := limit(f); c.today[class] >= most {
 			full++
-			if what := "limit for " + class; !flooded[what] && f.Kind != "flood" {
-				flooded[what] = true
-				take(state.Finding{ID: secretID(), Time: now, Agent: "TrickDrill", Kind: "flood", Severity: state.Severity["flood"],
+			if what := "limit for " + class; !c.flooded[what] && f.Kind != "flood" {
+				c.flooded[what] = true
+				take(l, state.Finding{ID: secretID(), Time: now, Agent: "TrickDrill", Kind: "flood", Severity: state.Severity["flood"],
 					Path: what, Confidence: "watched"})
 			}
-			continue
+			return
 		}
-		take(f)
+		take(l, f)
 	}
 	box := slices.Clone(s.m.Outbox)
 	budget, day := maps.Clone(s.alerts), s.alertDay
-	text, told := s.alertText(l, fresh, notes)
-	if text != "" {
-		s.mail(text, false)
+	var text strings.Builder
+	var after []func()
+	urgent, texts := false, 0
+	for _, n := range all {
+		from := len(fresh)
+		for _, f := range n.fs {
+			add(n.l, f)
+		}
+		t, serious, told := s.alertText(n.l, fresh[from:], n.notes)
+		after, urgent = append(after, told), urgent || serious
+		if t == "" {
+			continue
+		}
+		if texts++; texts <= 20 {
+			text.WriteString(t)
+		}
+	}
+	if texts > 20 {
+		fmt.Fprintf(&text, "and the same kind of news about %d more laptops. Look at the page.\n", texts-20)
+	}
+	if text.Len() > 0 {
+		s.mail(text.String(), false, urgent)
 		if err = s.save(); err != nil {
 			s.m.Outbox = box
 		}
@@ -674,7 +728,9 @@ func (s *Store) keep(l *Laptop, fs []state.Finding, notes []string) (stored, ful
 		s.regroup()
 		return 0, 0, err
 	}
-	told()
+	for _, told := range after {
+		told()
+	}
 	for i := range fresh {
 		fresh[i].Number = s.findings.head.Count - len(fresh) + i + 1
 	}
@@ -687,17 +743,24 @@ func (s *Store) Silent() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	after := time.Duration(s.m.Rules.silence()) * time.Hour
+	var all []news // when the server's own network fails, that is every laptop at once
 	for _, l := range s.m.Laptops {
 		if l.Removed || l.Silent || l.Resting || s.now().Sub(l.Seen) < after || s.now().Sub(s.started) < after {
 			continue
 		}
-		l.Silent = true
-		if _, _, err := s.keep(l, []state.Finding{{ID: secretID(), Time: s.now(), Agent: "TrickDrill", Kind: "silent", Severity: state.Severity["silent"],
-			Path: "last heard " + l.Seen.UTC().Format("2006-01-02 15:04") + " UTC", Confidence: "watched"}}, nil); err != nil {
-			l.Silent = false
-			return err
+		all = append(all, news{l: l, fs: []state.Finding{{ID: secretID(), Time: s.now(), Agent: "TrickDrill", Kind: "silent", Severity: state.Severity["silent"],
+			Path: "last heard " + l.Seen.UTC().Format("2006-01-02 15:04") + " UTC", Confidence: "watched"}}})
+	}
+	slices.SortFunc(all, func(a, b news) int { return a.l.Seen.Compare(b.l.Seen) })
+	mark := func(on bool) {
+		for _, n := range all {
+			n.l.Silent = on
 		}
-		s.dirty = true
+	}
+	mark(true)
+	if _, _, err := s.keepAll(slices.Clone(all)); err != nil {
+		mark(false)
+		return err
 	}
 	return nil
 }
@@ -733,20 +796,41 @@ func (s *Store) Used(token, from string) (known bool, err error) {
 	return false, nil
 }
 
+// mostNames is how many agents that are not approved one laptop can have told.
+// The names are what the laptop says, so it could invent new ones for ever.
+const mostNames = 20
+
 // unapproved names agents on a laptop that the rules do not allow, once each.
 func (s *Store) unapproved(l *Laptop) []string {
 	var out []string
+	told, full := 0, l.ID+"/" // no agent has an empty name
+	for k := range s.m.Told {
+		if strings.HasPrefix(k, full) {
+			told++
+		}
+	}
 	for _, a := range l.Agents {
 		k := l.ID + "/" + a.Name
 		if s.m.Rules.approved(a.Name) {
-			delete(s.m.Told, k)
+			if s.m.Told[k] {
+				delete(s.m.Told, k)
+				told--
+			}
 			continue
 		}
 		if !s.m.Told[k] {
 			if s.m.Told == nil {
 				s.m.Told = map[string]bool{}
 			}
+			if told >= mostNames {
+				if !s.m.Told[full] {
+					s.m.Told[full] = true
+					out = append(out, fmt.Sprintf("Laptop %s of %s named more than %d agents that are not approved. More of these are only on the page.", l.Machine, l.Owner, mostNames))
+				}
+				continue
+			}
 			s.m.Told[k] = true
+			told++
 			out = append(out, a.Name+" is not an approved agent. Laptop of "+l.Owner)
 		}
 	}
@@ -754,49 +838,135 @@ func (s *Store) unapproved(l *Laptop) []string {
 }
 
 // Forget deletes findings older than this many days, and laptops that were
-// removed that long ago.
+// removed that long ago. Call it as often as you like: it looks once an hour,
+// since each time the file is written anew.
 func (s *Store) Forget(days int) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	old := s.now().AddDate(0, 0, -days)
-	n := 0 // they are in the order they came in
-	for n < len(s.recs) && s.recs[n].Received.Before(old) {
-		n++
+	now := s.now()
+	if s.forgot.After(now.Add(-time.Hour)) && !s.forgot.After(now) {
+		s.mu.Unlock()
+		return nil
 	}
-	if n > 0 && s.m.Broken == "" {
-		if err := s.findings.drop(n, func(m Mark) error {
+	old := now.AddDate(0, 0, -days)
+	n := s.due(old)
+	path, of, base := s.findings.path, s.findings.f, s.findings.base
+	size, err := of.Seek(0, io.SeekEnd)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := s.forgetCopies(old); err != nil {
+		return err
+	}
+	var cut shorter
+	if n > 0 {
+		var err error
+		if cut, err = without(path, of, base, n, size); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n > 0 {
+		if err := s.findings.drop(cut, func(m Mark) error {
 			if err := s.note(Action{Time: s.now().UTC(), Who: "TrickDrill", What: fmt.Sprintf("deleted %d findings older than %d days", n, days), Begins: &m}); err != nil {
 				return err
 			}
 			s.m.Base = m
 			return s.save()
-		}); err != nil {
+		}); errors.Is(err, errReplaced) {
+			return nil // someone was erased meanwhile; the next time
+		} else if err != nil {
 			return err
 		}
-		s.recs = slices.Clone(s.recs[n:])
-		s.have = map[string]bool{}
-		for _, r := range s.recs {
-			if r.Laptop == "" {
-				continue
+		for _, r := range s.recs[:n] {
+			if r.Laptop != "" {
+				delete(s.have, r.Laptop+"/"+r.ID)
 			}
-			s.have[r.Laptop+"/"+r.ID] = true
 		}
+		s.recs = slices.Clone(s.recs[n:])
 		s.regroup()
 	}
+	s.forgot = now
 	gone := false
 	for id, l := range s.m.Laptops {
 		if l.Removed && l.Seen.Before(old) {
 			delete(s.m.Laptops, id)
-			for k := range s.m.Told {
-				if strings.HasPrefix(k, id+"/") {
-					delete(s.m.Told, k)
-				}
-			}
+			s.untell(id)
 			gone = true
 		}
 	}
 	if gone {
 		return s.save()
+	}
+	return nil
+}
+
+// due counts the findings that came before old. They are in the order they came
+// in. A history that someone changed stays as it is until a person has looked.
+func (s *Store) due(old time.Time) int {
+	n := 0
+	for s.m.Broken == "" && n < len(s.recs) && s.recs[n].Received.Before(old) {
+		n++
+	}
+	return n
+}
+
+// copies are the files that AcceptHistory put aside, as they were found. They
+// show what was changed, and they hold names like the history itself.
+func (s *Store) copies() []string {
+	fs, _ := filepath.Glob(filepath.Join(s.dir, "*.jsonl.changed-*"))
+	return fs
+}
+
+// forgetCopies deletes those that are as old as findings may become.
+func (s *Store) forgetCopies(old time.Time) error {
+	for _, p := range s.copies() {
+		_, at, _ := strings.Cut(filepath.Base(p), ".changed-")
+		if t, err := time.Parse(copyTime, at); err == nil && t.Before(old) {
+			if err := s.Did("TrickDrill", "deleted "+filepath.Base(p)+", kept since the changed history was accepted"); err != nil {
+				return err
+			}
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+const copyTime = "20060102-150405"
+
+// eraseCopies empties the lines there that are about one person or their
+// laptops, by their numbers. A line that cannot be read goes if it holds the name.
+func (s *Store) eraseCopies(name string, ids []string) error {
+	low := bytes.ToLower([]byte(same(name)))
+	for _, p := range s.copies() {
+		if strings.HasPrefix(filepath.Base(p), "actions.") {
+			continue // the actions themselves keep whom they are about
+		}
+		t, err := rewrite(p, func(line []byte) []byte {
+			var l link
+			var r Record
+			if json.Unmarshal(line, &l) == nil && json.Unmarshal(l.Rec, &r) == nil {
+				if same(r.Owner) != same(name) && !slices.Contains(ids, r.Laptop) && !bytes.Contains(bytes.ToLower(line), low) {
+					return line
+				}
+			} else if !bytes.Contains(bytes.ToLower(line), low) {
+				return line
+			}
+			return []byte(`{"gone":true}`)
+		})
+		if err != nil {
+			return err
+		}
+		if err = errors.Join(t.Sync(), t.Close()); err == nil {
+			err = os.Rename(t.Name(), p)
+		}
+		if err != nil {
+			os.Remove(t.Name())
+			return err
+		}
 	}
 	return nil
 }

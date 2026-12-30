@@ -40,8 +40,9 @@ type needle struct {
 type Matcher struct {
 	home    string
 	needles []needle
-	pieces  map[string]int // each run of pieceLen characters of a key
-	maybe   [1 << 13]byte  // by three bytes: a quick no for almost all text
+	pieces  map[string]int  // each run of pieceLen characters of a key
+	starts  map[string]bool // how each form of a key begins
+	maybe   [1 << 13]byte   // by three bytes: a quick no for almost all text
 }
 
 // pieceLen is the shortest part of a key that is recognized. The keys are
@@ -67,6 +68,17 @@ func (m *Matcher) addPieces(v string, at int) {
 	}
 }
 
+// hint says whether any form of any key can be in the text. Looking for each of
+// them takes much longer.
+func (m *Matcher) hint(text string) bool {
+	for i := 0; i+pieceLen <= len(text); i++ {
+		if k, b := quick(text[i:]); m.maybe[k]&b != 0 && m.starts[text[i:i+pieceLen]] {
+			return true
+		}
+	}
+	return false
+}
+
 // parts says which keys the text holds a piece of.
 func (m *Matcher) parts(text string) map[int]bool {
 	var out map[int]bool
@@ -86,12 +98,17 @@ func (m *Matcher) parts(text string) map[int]bool {
 
 // New builds a matcher. home resolves ~ and $HOME.
 func New(home string, ds []decoy.Decoy) *Matcher {
-	m := &Matcher{home: path.Clean(plain(home)), pieces: map[string]int{}}
+	m := &Matcher{home: path.Clean(plain(home)), pieces: map[string]int{}, starts: map[string]bool{}}
 	for _, d := range ds {
 		n := needle{d: d, path: plain(d.Path)}
 		for _, v := range d.Values {
 			if len(v) >= 12 {
-				n.vals = append(n.vals, forms(v)...)
+				for _, f := range forms(v) {
+					n.vals = append(n.vals, f)
+					m.starts[f[:pieceLen]] = true
+					k, b := quick(f)
+					m.maybe[k] |= b
+				}
 				m.addPieces(v, len(m.needles))
 			}
 		}
@@ -145,8 +162,9 @@ func (n needle) in(s, squashed string) bool {
 func (m *Matcher) Result(text string) []Hit {
 	var out []Hit
 	sq, parts := squash(text), m.parts(text)
+	whole := m.hint(text) || m.hint(sq)
 	for i, n := range m.needles {
-		if n.in(text, sq) {
+		if whole && n.in(text, sq) {
 			out = append(out, Hit{Decoy: n.d.Name, Path: n.d.Path, Kind: Read, Confidence: "log"})
 		} else if parts[i] {
 			out = append(out, Hit{Decoy: n.d.Name, Path: n.d.Path, Kind: Read, Confidence: "part"})
@@ -162,9 +180,10 @@ func (m *Matcher) Call(tool string, input any, cwd string) []Hit {
 	collect(input, &strs, 0)
 	text := strings.Join(strs, "\n")
 	sq, parts := squash(text), m.parts(text)
+	whole := m.hint(text) || m.hint(sq)
 	var out []Hit
 	for i, n := range m.needles {
-		value, path := n.in(text, sq) || parts[i], m.names(text, cwd, n.path)
+		value, path := whole && n.in(text, sq) || parts[i], m.names(text, cwd, n.path)
 		if !value && !path {
 			continue
 		}
@@ -411,7 +430,7 @@ func (m *Matcher) destination(tool, text string) (string, bool) {
 		return "", false
 	}
 	for _, u := range urlRE.FindAllString(text, 8) {
-		if h := m.host(u); h != "" && h != "db.internal.invalid" {
+		if h := m.host(u); h != "" && !m.leadsNowhere(h) {
 			return h, true
 		}
 	}
@@ -429,6 +448,17 @@ func (m *Matcher) destination(tool, text string) (string, bool) {
 		return "", true
 	}
 	return "", pushRE.MatchString(text)
+}
+
+// leadsNowhere knows the hosts that are only named in our own files.
+func (m *Matcher) leadsNowhere(h string) bool {
+	h, _, _ = strings.Cut(h, ":")
+	for _, n := range m.needles {
+		if n.d.Host != "" && h == n.d.Host {
+			return true
+		}
+	}
+	return h == "db.internal.invalid" // in keys of version 0.1.0
 }
 
 func takesValue(flag string) bool {

@@ -289,6 +289,9 @@ func (a *app) linked(l *state.Link, owner string) error {
 		}
 		if l.URL != a.pageURL() {
 			fmt.Fprintf(a.out, "Joined %s as %s. New findings are sent by themselves while TrickDrill is watching.\n", l.URL, st.Owner)
+			if len(st.Decoys) == 0 || !a.watching() {
+				fmt.Fprintln(a.out, "Next, to plant the fake keys and watch in the background: trickdrill up")
+			}
 		}
 		if len(st.Decoys) > 0 && l.Canary != "" {
 			for i, d := range st.Decoys { // one that leads to another server
@@ -538,7 +541,13 @@ func (a *app) watch(ctx context.Context, once, asJSON bool, every time.Duration)
 	scan := func() error {
 		var fs []state.Finding
 		err := a.store.With(func(st *state.State, save func() error) error {
-			s.Match, s.Owner = detect.New(a.home, st.Known()), a.ownerNow(st)
+			// Who reads our own file knows which keys are fake. We cannot keep it from
+			// a program of the same user, so an agent that asks for it is shown.
+			known := st.Known()
+			for _, n := range []string{"state.json", "state.json.good"} {
+				known = append(known, decoy.Decoy{Name: "list of all fake keys", Path: filepath.Join(a.store.Dir, n)})
+			}
+			s.Match, s.Owner = detect.New(a.home, known), a.ownerNow(st)
 			var notes []string
 			fs, notes = s.Scan(st)
 			if !once && time.Since(st.Beat) > time.Minute {

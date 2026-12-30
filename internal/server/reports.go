@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -39,6 +40,7 @@ func (s *Server) make(f report.Filter, format string, unnamed bool, sees func(st
 	if !ok {
 		return nil, k, errors.New("choose a format")
 	}
+	defer s.heavy()()
 	is, _ := s.items(0, maxReport+1, f, sees)
 	if len(is) > maxReport {
 		return nil, k, errors.New("more than 200,000 findings; choose a shorter time")
@@ -65,6 +67,13 @@ func (s *Server) make(f report.Filter, format string, unnamed bool, sees func(st
 		err = r.Write(&b, k.Name)
 	}
 	return b.Bytes(), k, err
+}
+
+// heavy lets two large files be made or checked at a time; others wait. Call
+// what it returns when done.
+func (s *Server) heavy() (done func()) {
+	s.work <- struct{}{}
+	return func() { <-s.work }
 }
 
 func filter(q url.Values) (f report.Filter, err error) {
@@ -209,6 +218,7 @@ func (s *Server) apiFindings(w http.ResponseWriter, r *http.Request) {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	h, ok, unnamed := hash(token), false, false
 	s.Store.mu.Lock()
+	mask := []byte(s.m.Mask)
 	for i := range s.m.Keys {
 		if k := &s.m.Keys[i]; token != "" && k.Hash == h && s.now().Before(k.Expires) {
 			ok, unnamed, k.Used, s.dirty = true, k.Unnamed, s.now(), true
@@ -244,10 +254,14 @@ func (s *Server) apiFindings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if unnamed && f.Owner != "" { // the answer would say whose findings these are
+		http.Error(w, "this key does not show names, so it cannot ask for an owner", http.StatusForbidden)
+		return
+	}
 	is, reached := s.items(after, max(limit, 1), f, nil)
 	rep := report.Report{Version: s.Version, Items: is}
 	if unnamed {
-		rep = rep.Masked(s.key.Seed())
+		rep = rep.Masked(mask)
 	}
 	k, _ := report.Named(format)
 	w.Header().Set("Content-Type", k.Type)
@@ -277,15 +291,39 @@ func (s *Server) imports() []imported {
 	for _, e := range es {
 		id := strings.TrimSuffix(e.Name(), ".tdz")
 		if importRE.MatchString(id) && len(out) < 50 {
-			i := s.imported(id)
-			i.Items = nil
-			out = append(out, i)
+			out = append(out, s.importedHead(id))
 		}
 	}
 	return out
 }
 
+// importedHead is imported without its findings. Checking a file takes long, so
+// it is done once for each, and again if the file was changed.
+func (s *Server) importedHead(id string) imported {
+	fi, err := os.Stat(filepath.Join(s.dir, "imports", id+".tdz"))
+	if err != nil {
+		return imported{ID: id, Bad: "it cannot be read"}
+	}
+	is := fmt.Sprint(id, fi.Size(), fi.ModTime().UnixNano())
+	s.mu.Lock()
+	i, ok := s.heads[is]
+	s.mu.Unlock()
+	if ok {
+		return i
+	}
+	i = s.imported(id)
+	i.Items = nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.heads == nil || len(s.heads) >= 200 {
+		s.heads = map[string]imported{}
+	}
+	s.heads[is] = i
+	return i
+}
+
 func (s *Server) imported(id string) imported {
+	defer s.heavy()()
 	i := imported{ID: id}
 	b, err := os.ReadFile(filepath.Join(s.dir, "imports", id+".tdz"))
 	if err == nil {
@@ -315,12 +353,14 @@ func (s *Server) doImport(w http.ResponseWriter, r *http.Request, me session) {
 		bad("The file is too large.")
 		return
 	}
+	done := s.heavy()
 	m, _, err := report.Verify(b)
+	done()
 	if err != nil {
 		bad("Not imported: " + err.Error() + ".")
 		return
 	}
-	if len(s.imports()) >= 50 {
+	if es, _ := os.ReadDir(filepath.Join(s.dir, "imports")); len(es) >= 50 {
 		bad("There are 50 imported files already; delete one first.")
 		return
 	}
@@ -383,9 +423,9 @@ func (s *Server) showImport(w http.ResponseWriter, r *http.Request, me session) 
 		http.NotFound(w, r)
 		return
 	}
-	total := len(i.Items)
-	i.Items = i.Items[:min(total, 1000)]
-	s.page(w, 200, "imported", map[string]any{"Me": me.who, "Admin": me.admin(), "I": i, "Total": total})
+	var at pager
+	i.Items, at = paged(r, "/imports/"+id, "page", i.Items, 100)
+	s.page(w, 200, "imported", map[string]any{"Me": me.who, "Admin": me.admin(), "I": i, "Pages": at})
 }
 
 func (s *Server) dropImport(w http.ResponseWriter, r *http.Request, me session) {

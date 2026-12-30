@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"errors"
 	"maps"
 	"net/http"
@@ -263,20 +264,18 @@ func (s *Server) incidents(w http.ResponseWriter, r *http.Request, me session) {
 	all := s.Incidents(s.sees(me))
 	q := r.URL.Query()
 	closed, laptop := q.Get("closed") != "", q.Get("laptop")
-	page, _ := strconv.Atoi(q.Get("page"))
-	page = max(page, 1)
-	const each = 200
 	n := map[bool]int{}
 	var out []Incident
 	for _, x := range all {
 		if laptop != "" && x.Laptop.ID != laptop {
 			continue
 		}
-		if n[x.Closed]++; x.Closed == closed && n[closed] > (page-1)*each && len(out) < each {
+		if n[x.Closed]++; x.Closed == closed {
 			out = append(out, x)
 		}
 	}
-	link := func(page int, closed bool) string {
+	out, at := paged(r, "/incidents", "page", out, 50)
+	link := func(closed bool) string {
 		v := url.Values{}
 		if closed {
 			v.Set("closed", "1")
@@ -284,18 +283,9 @@ func (s *Server) incidents(w http.ResponseWriter, r *http.Request, me session) {
 		if laptop != "" {
 			v.Set("laptop", laptop)
 		}
-		if page > 1 {
-			v.Set("page", strconv.Itoa(page))
-		}
 		return "/incidents?" + v.Encode()
 	}
-	m := map[string]any{"Me": me.who, "Incidents": out, "Closed": closed, "Open": n[false], "Done": n[true], "OpenLink": link(1, false), "DoneLink": link(1, true), "One": laptop != ""}
-	if page > 1 {
-		m["Newer"] = link(page-1, closed)
-	}
-	if n[closed] > page*each {
-		m["Older"] = link(page+1, closed)
-	}
+	m := map[string]any{"Me": me.who, "Incidents": out, "Closed": closed, "Open": n[false], "Done": n[true], "OpenLink": link(false), "DoneLink": link(true), "One": laptop != "", "Pages": at}
 	s.page(w, 200, "incidents", m)
 }
 
@@ -353,15 +343,26 @@ func (s *Server) incidentPage(w http.ResponseWriter, status int, r *http.Request
 			more = append(more, x)
 		}
 	}
-	sort.Slice(more, func(i, j int) bool { // the worst first, then the earliest
-		a, b := slices.Index(order, more[i].Kind), slices.Index(order, more[j].Kind)
-		return a < b || a == b && more[i].Number < more[j].Number
-	})
+	worst := func(a, b stepRow) int { // the worst first, then the earliest
+		return cmp.Or(cmp.Compare(slices.Index(order, a.Kind), slices.Index(order, b.Kind)), cmp.Compare(a.Number, b.Number))
+	}
+	slices.SortFunc(more, worst)
 	steps = append(steps, more[:min(len(more), 500)]...)
 	for _, x := range [][]stepRow{steps, around} {
 		sort.SliceStable(x, func(i, j int) bool { return x[i].Time.Before(x[j].Time) })
 	}
-	s.page(w, status, "incident", map[string]any{"Me": me.who, "Admin": me.admin(), "In": in, "Steps": steps, "Around": around, "Do": todo(in.Kinds, s.enter != nil), "Problem": problem})
+	base := "/incidents/" + id
+	steps, at := paged(r, base, "steps", steps, 100)
+	var main []stepRow // above a table of several pages, so that none hides what matters
+	if at.Pages > 1 {
+		for _, x := range first {
+			main = append(main, x)
+		}
+		slices.SortFunc(main, worst)
+		main = main[:min(len(main), 20)]
+	}
+	around, other := paged(r, base, "around", around, 50)
+	s.page(w, status, "incident", map[string]any{"Me": me.who, "Admin": me.admin(), "In": in, "Main": main, "Steps": steps, "StepPages": at, "Shown": at.Total, "Around": around, "AroundPages": other, "Do": todo(in.Kinds, s.enter != nil), "Problem": problem})
 }
 
 // todo is what a person should do now, the most urgent first.
@@ -405,10 +406,10 @@ type Attention struct {
 	Level, What, Who, Do, Link string
 }
 
-// attention lists it, the worst first, and says how much there is. No laptop
-// has more than one line about incidents, and each kind of reason has room, so
-// that one that floods hides nobody else.
-func (s *Server) attention(me session, ls []Laptop, rules Rules) (out []Attention, all int) {
+// attention lists it, the worst first. No laptop has more than one line about
+// incidents, and each kind of reason has room on the first page, so that one
+// that floods hides nobody else.
+func (s *Server) attention(me session, ls []Laptop, rules Rules) (out []Attention) {
 	now := s.now()
 	var grave, open, stopped, quiet, agents, old []Attention
 	n, worst := map[string]int{}, map[string]Incident{}
@@ -450,7 +451,7 @@ func (s *Server) attention(me session, ls []Laptop, rules Rules) (out []Attentio
 		case silent:
 			quiet = append(quiet, Attention{"medium", "Nothing heard since " + l.Seen.UTC().Format("2006-01-02 15:04") + " UTC", who, "Ask the owner. If the laptop was replaced, remove it below", ""})
 		case l.FakeKeys == 0:
-			stopped = append(stopped, Attention{"medium", "It has no fake keys, so a theft would not show", who, "Ask the owner to run: trickdrill plant", ""})
+			stopped = append(stopped, Attention{"medium", "It has no fake keys, so a theft would not show", who, "Ask the owner to run: trickdrill up", ""})
 		}
 		if silent {
 			continue // the rest is about a laptop that works
@@ -471,17 +472,19 @@ func (s *Server) attention(me session, ls []Laptop, rules Rules) (out []Attentio
 	for i, k := range kinds {
 		take[i] = min(len(k), room)
 		free -= take[i]
-		all += len(k)
 	}
 	for i, k := range kinds {
 		more := min(len(k)-take[i], free)
 		take[i], free = take[i]+more, free-more
 		out = append(out, k[:take[i]]...)
 	}
+	for i, k := range kinds { // the other pages
+		out = append(out, k[take[i]:]...)
+	}
 	if s.enter != nil {
 		for i := range out {
 			out[i].Do = strings.Replace(out[i].Do, "Ask the owner to run", "Run", 1)
 		}
 	}
-	return out, all
+	return out
 }

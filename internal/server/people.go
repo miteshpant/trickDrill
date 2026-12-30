@@ -34,7 +34,8 @@ type Person struct {
 	Name     string `json:"name"` // the email address as it is shown
 	Team     string `json:"team,omitempty"`
 	Blocked  bool   `json:"blocked,omitempty"`
-	ID       string `json:"id,omitempty"` // for the company's directory
+	Barred   bool   `json:"barred,omitempty"` // a person shut them out here; the directory cannot undo that
+	ID       string `json:"id,omitempty"`     // for the company's directory
 	UserName string `json:"user_name,omitempty"`
 	External string `json:"external,omitempty"`
 }
@@ -120,10 +121,10 @@ type personRow struct {
 }
 
 func (s *Server) people(w http.ResponseWriter, r *http.Request, me session) {
-	s.peoplePage(w, 200, me, "", "")
+	s.peoplePage(w, r, 200, me, "", "")
 }
 
-func (s *Server) peoplePage(w http.ResponseWriter, status int, me session, problem, token string) {
+func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, status int, me session, problem, token string) {
 	rows := map[string]*personRow{}
 	row := func(name string) *personRow {
 		k := same(name)
@@ -173,8 +174,10 @@ func (s *Server) peoplePage(w http.ResponseWriter, status int, me session, probl
 	}
 	s.mu.Unlock()
 	sort.Slice(in, func(i, j int) bool { return in[i].Who+in[i].Until.String() < in[j].Who+in[j].Until.String() })
-	s.page(w, status, "people", map[string]any{"Me": me.who, "People": out[:min(len(out), 1000)], "Total": len(out), "Teams": sorted(teams), "Problem": problem,
-		"Sessions": in[:min(len(in), 200)], "Directory": directory, "NewToken": token, "URL": s.URL})
+	shown, at := paged(r, "/people", "people", out, 100)
+	in, now := paged(r, "/people", "sessions", in, 50)
+	s.page(w, status, "people", map[string]any{"Me": me.who, "People": shown, "Pages": at, "SessionPages": now, "Teams": sorted(teams), "Problem": problem,
+		"Sessions": in, "Directory": directory, "NewToken": token, "URL": s.URL})
 }
 
 func sorted(m map[string]bool) []string {
@@ -189,7 +192,7 @@ func sorted(m map[string]bool) []string {
 func (s *Server) setTeam(w http.ResponseWriter, r *http.Request, me session) {
 	name, team := strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("team"))
 	if name == "" || !text(name, 120) || !text(team, 60) {
-		s.peoplePage(w, http.StatusBadRequest, me, "A person and a team of at most 60 characters.", "")
+		s.peoplePage(w, r, http.StatusBadRequest, me, "A person and a team of at most 60 characters.", "")
 		return
 	}
 	if !s.act(w, me.who, fmt.Sprintf("put %s in the team %q", name, team)) {
@@ -200,7 +203,7 @@ func (s *Server) setTeam(w http.ResponseWriter, r *http.Request, me session) {
 	p.Team = team
 	err := s.setPerson(p)
 	s.Store.mu.Unlock()
-	s.done(w, r, err, "/people")
+	s.done(w, r, err, back(r, "/people", "people"))
 }
 
 func (s *Server) done(w http.ResponseWriter, r *http.Request, err error, to string) {
@@ -215,11 +218,11 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request, err error, to stri
 func (s *Server) block(w http.ResponseWriter, r *http.Request, me session) {
 	name, on := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("on") == "1"
 	if name == "" || !text(name, 120) {
-		s.peoplePage(w, http.StatusBadRequest, me, "Say who.", "")
+		s.peoplePage(w, r, http.StatusBadRequest, me, "Say who.", "")
 		return
 	}
 	if same(name) == same(me.who) {
-		s.peoplePage(w, http.StatusBadRequest, me, "You cannot shut yourself out.", "")
+		s.peoplePage(w, r, http.StatusBadRequest, me, "You cannot shut yourself out.", "")
 		return
 	}
 	what := "let " + name + " sign in again"
@@ -231,13 +234,13 @@ func (s *Server) block(w http.ResponseWriter, r *http.Request, me session) {
 	}
 	s.Store.mu.Lock()
 	p := s.person(name)
-	p.Blocked = on
+	p.Blocked, p.Barred = on, on
 	err := s.setPerson(p)
 	s.Store.mu.Unlock()
 	if on {
 		s.endSessions(name)
 	}
-	s.done(w, r, err, "/people")
+	s.done(w, r, err, back(r, "/people", "people"))
 }
 
 // exported is all there is about one person.
@@ -264,7 +267,7 @@ type ownLaptop struct {
 func (s *Server) exportPerson(w http.ResponseWriter, r *http.Request, me session) {
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if name == "" || !text(name, 120) {
-		s.peoplePage(w, http.StatusBadRequest, me, "Say who.", "")
+		s.peoplePage(w, r, http.StatusBadRequest, me, "Say who.", "")
 		return
 	}
 	if !s.act(w, me.who, "exported everything about "+name) {
@@ -304,7 +307,7 @@ func names(a Action, name string) bool {
 func (s *Server) erasePage(w http.ResponseWriter, r *http.Request, me session) {
 	name := strings.TrimSpace(r.URL.Query().Get("name"))
 	if name == "" || !text(name, 120) {
-		s.peoplePage(w, http.StatusBadRequest, me, "Say who.", "")
+		s.peoplePage(w, r, http.StatusBadRequest, me, "Say who.", "")
 		return
 	}
 	s.page(w, 200, "erase", map[string]any{"Me": me.who, "Name": name})
@@ -356,11 +359,7 @@ func (s *Store) Erase(who, name string) (findings, laptops int, err error) {
 	}
 	for _, id := range ids { // first, so that nothing new arrives
 		delete(s.m.Laptops, id)
-		for k := range s.m.Told {
-			if strings.HasPrefix(k, id+"/") {
-				delete(s.m.Told, k)
-			}
-		}
+		s.untell(id)
 	}
 	for h, c := range s.m.Codes {
 		if same(c.Owner) == same(name) {
@@ -381,6 +380,9 @@ func (s *Store) Erase(who, name string) (findings, laptops int, err error) {
 		return 0, 0, err
 	}
 	if err := s.findings.empty(marks); err != nil {
+		return 0, 0, err
+	}
+	if err := s.eraseCopies(name, ids); err != nil {
 		return 0, 0, err
 	}
 	s.recs = slices.Clone(s.recs) // a page may be reading the old list
@@ -407,7 +409,7 @@ func (s *Server) newDirectory(w http.ResponseWriter, r *http.Request, me session
 		http.Error(w, "could not store", http.StatusInternalServerError)
 		return
 	}
-	s.peoplePage(w, 200, me, "", t)
+	s.peoplePage(w, r, 200, me, "", t)
 }
 
 func (s *Server) dropDirectory(w http.ResponseWriter, r *http.Request, me session) {

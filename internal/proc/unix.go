@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // List returns the current user's programs, by process number.
@@ -25,6 +26,7 @@ func linux() (map[int]P, error) {
 		return nil, err
 	}
 	out := map[int]P{}
+	var young []int
 	for _, d := range dirs {
 		pid, err := strconv.Atoi(d.Name())
 		if err != nil {
@@ -49,8 +51,21 @@ func linux() (map[int]P, error) {
 		var args []string
 		if s := strings.TrimRight(string(c), "\x00"); s != "" {
 			args = strings.Split(s, "\x00")
+		} else if _, err := os.Readlink(dir + "/exe"); err == nil {
+			young = append(young, pid)
 		}
 		out[pid] = P{PID: pid, PPID: ppid, UID: int(st.Uid), Start: f[19], Args: args}
+	}
+	if len(young) > 0 { // started this moment: its name is there a moment later
+		time.Sleep(2 * time.Millisecond)
+	}
+	for _, pid := range young {
+		c, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+		if s := strings.TrimRight(string(c), "\x00"); s != "" {
+			p := out[pid]
+			p.Args = strings.Split(s, "\x00")
+			out[pid] = p
+		}
 	}
 	return out, nil
 }

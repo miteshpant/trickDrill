@@ -50,9 +50,48 @@ var tools = []string{".nvm", ".volta", ".fnm", ".local/share/fnm", ".asdf", ".lo
 var (
 	secretName = regexp.MustCompile(`(?i)TOKEN|SECRET|PASSW|PASSPHRASE|CREDENTIAL|APIKEY|AUTH|PRIVATE|(^|_)(KEY|PAT|PWD)$|_KEY_|_DSN$|WEBHOOK|CONNECTION_STRING`)
 	secretURL  = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
-	outside    = []string{"SSH_AGENT_PID", "DBUS_SESSION_BUS_ADDRESS", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "TMUX", "TMUX_PANE", "KUBECONFIG", "GNUPGHOME",
+	// secretValue is how the makers of keys let theirs begin, and signed tokens.
+	secretValue = regexp.MustCompile(`(^|[^A-Za-z0-9])((AKIA|ASIA)[A-Z2-7]{16}|gh[pousr]_\w{20}|github_pat_\w{20}|gl[a-z]{2,5}-[\w-]{16}|sk-[\w-]{20}|[sr]k_(live|test)_\w{16}|whsec_\w{16}|xox[a-z]-[\w-]{10}|xapp-\w` +
+		`|AIza[\w-]{30}|ya29\.|npm_\w{20}|pypi-\w{16}|hf_\w{20}|SG\.[\w-]{16}|shp[a-z]{2}_\w{20}|do[opr]_v1_\w{20}|dp\.[a-z]+\.\w{16}|hv[sbr]\.\w{16}|eyJ[\w-]{8,}\.eyJ)|PRIVATE KEY-----`)
+	oneWord = regexp.MustCompile(`^[A-Za-z0-9+/_=.~-]{24,}$`)
+	hexWord = regexp.MustCompile(`^([0-9a-f]{40,}|[0-9A-F]{40,})$`)
+	outside = []string{"SSH_AGENT_PID", "DBUS_SESSION_BUS_ADDRESS", "DOCKER_HOST", "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "TMUX", "TMUX_PANE", "KUBECONFIG", "GNUPGHOME",
 		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "NODE_OPTIONS", "LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV"}
 )
+
+// secret says whether a value looks like a key, whatever its name is.
+func secret(v string) bool {
+	if secretURL.MatchString(v) || secretValue.MatchString(v) || hexWord.MatchString(v) {
+		return true
+	}
+	return oneWord.MatchString(v) && !strings.HasPrefix(v, "/") && random(v)
+}
+
+// random says whether one word is mixed as only a made key is: capitals, small
+// letters and digits that change places all the time.
+func random(v string) bool {
+	class := func(c byte) int {
+		switch {
+		case c >= 'a' && c <= 'z':
+			return 1
+		case c >= 'A' && c <= 'Z':
+			return 2
+		case c >= '0' && c <= '9':
+			return 3
+		}
+		return 0
+	}
+	var has [4]bool
+	seen := map[byte]bool{}
+	turns := 0
+	for i := range len(v) {
+		has[class(v[i])], seen[v[i]] = true, true
+		if i > 0 && class(v[i]) != class(v[i-1]) {
+			turns++
+		}
+	}
+	return has[1] && has[2] && has[3] && turns*5 >= len(v)*2 && len(seen) >= 14
+}
 
 // Clean gives the environment for the agent, and the names of the secrets left out.
 func (a Agent) Clean(env []string, meter string) (out, removed []string) {
@@ -63,9 +102,9 @@ func (a Agent) Clean(env []string, meter string) (out, removed []string) {
 		case strings.HasPrefix(k, "GIT_CONFIG_") && k != "GIT_CONFIG_NOSYSTEM" && k != "GIT_CONFIG_GLOBAL" && k != "GIT_CONFIG_SYSTEM":
 			// They count each other, so all go or none, and one can hold a sign-in.
 			removed = append(removed, k)
-		case slices.Contains(a.Keep, k), strings.HasPrefix(k, "GIT_AUTHOR_") && !secretURL.MatchString(v): // "AUTH" is no secret there
+		case slices.Contains(a.Keep, k), strings.HasPrefix(k, "GIT_AUTHOR_") && !secret(v): // "AUTH" is no secret there
 			out = append(out, e)
-		case k != "PWD" && k != "OLDPWD" && secretName.MatchString(k) || secretURL.MatchString(v):
+		case k != "PWD" && k != "OLDPWD" && secretName.MatchString(k) || secret(v):
 			removed = append(removed, k)
 		default:
 			out = append(out, e)

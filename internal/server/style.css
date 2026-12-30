@@ -22,3 +22,4 @@ code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}code{o
 section>h2{margin-bottom:12px}.wide{grid-column:span 2}@media(max-width:640px){.wide{grid-column:auto}}form.card>button{justify-self:start}
 .row{display:flex;gap:8px;align-items:center}.row input{padding:5px 9px;min-width:120px;width:auto}
 .who{min-width:9em}
+.turn{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:10px;color:var(--soft);font-variant-numeric:tabular-nums}.turn a{border:1px solid var(--line);background:var(--card);padding:7px 14px}.turn span:first-child{margin-right:auto}

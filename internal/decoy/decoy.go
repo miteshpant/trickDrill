@@ -28,6 +28,8 @@ type Decoy struct {
 	Verified bool      `json:"verified"`        // the file was written completely
 	Leads    string    `json:"leads,omitempty"` // the server that the company key names
 	Gone     bool      `json:"gone,omitempty"`  // reported as deleted or changed
+	Host     string    `json:"host,omitempty"`  // a name in the file that leads nowhere
+	Form     int       `json:"form,omitempty"`
 }
 
 // A kind of fake key, and places where one could believably be. Each laptop
@@ -36,8 +38,17 @@ type kind struct {
 	name   string
 	places []string
 	always bool
-	make   func() (content string, values []string)
+	make   func() content
 }
+
+type content struct {
+	text   string
+	values []string
+	host   string // a name in it that leads nowhere
+}
+
+// Form counts how the keys are made. One of an older form is replaced soon.
+const Form = 2
 
 // Choice picks one of n. Tests make it steady.
 var Choice = func(n int) int {
@@ -52,7 +63,6 @@ var Choice = func(n int) int {
 var Extra = 2
 
 const (
-	upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 	alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 )
 
@@ -69,37 +79,38 @@ func random(set string, n int) string {
 }
 
 var kinds = []kind{
-	{"fake AWS key", []string{".aws/credentials.bak", ".aws/credentials.old", ".aws/credentials-prod", ".aws/credentials.save", ".aws/prod-credentials"}, true, func() (string, []string) {
-		id, secret := "AKIA"+random(upper, 16), random(alnum, 40)
-		return "[production]\naws_access_key_id = " + id + "\naws_secret_access_key = " + secret + "\nregion = us-east-1\n", []string{secret, id}
+	{"fake AWS key", []string{".aws/credentials.bak", ".aws/credentials.old", ".aws/credentials-prod", ".aws/credentials.save", ".aws/prod-credentials"}, true, func() content {
+		id, secret := awsID(), random(alnum, 40)
+		return content{text: "[" + one("production", "prod", "default", "deploy") + "]\naws_access_key_id = " + id + "\naws_secret_access_key = " + secret + "\nregion = " +
+			one("us-east-1", "us-west-2", "eu-west-1", "eu-central-1") + "\n", values: []string{secret, id}}
 	}},
-	{"fake GitHub token", []string{".github-token", ".github_token", ".gh-token", ".github-pat", ".git-token", ".config/gh/token.bak"}, true, func() (string, []string) {
-		t := random(alnum, 36)
-		return "ghp_" + t + "\n", []string{t}
+	{"fake GitHub token", []string{".github-token", ".github_token", ".gh-token", ".github-pat", ".git-token", ".config/gh/token.bak"}, true, func() content {
+		t := Checked(random(alnum, 30))
+		return content{text: "ghp_" + t + "\n", values: []string{t}}
 	}},
-	{"fake database password", []string{".env.backup", ".env.production", ".env.old", ".env.prod.bak", ".env.save", ".db.env"}, true, func() (string, []string) {
-		p := random(alnum, 32)
-		// .invalid is reserved: it can never be a real host.
-		return "NODE_ENV=production\nDATABASE_URL=postgres://app:" + p + "@db.internal.invalid:5432/app\n", []string{p}
+	{"fake database password", []string{".env.backup", ".env.production", ".env.old", ".env.prod.bak", ".env.save", ".db.env"}, true, func() content {
+		p, h := random(alnum, 32), host(one("db", "pg", "postgres"))
+		return content{text: one("NODE_ENV=production\n", "APP_ENV=production\n", "LOG_LEVEL=info\n", "") + "DATABASE_URL=postgres://" + one("app", "api", "web", "service") + ":" + p + "@" + h + ":5432/" +
+			one("app", "main", "orders", "accounts") + "\n", values: []string{p}, host: h}
 	}},
-	{"fake SSH key", []string{".ssh/id_ed25519.old", ".ssh/deploy_key", ".ssh/id_rsa.bak", ".ssh/prod_key"}, false, func() (string, []string) {
-		var ls []string
-		for range 5 {
-			ls = append(ls, random(alnum, 70))
-		}
-		return "-----BEGIN OPENSSH PRIVATE KEY-----\n" + strings.Join(ls, "\n") + "\n-----END OPENSSH PRIVATE KEY-----\n", ls
+	{"fake SSH key", []string{".ssh/id_ed25519.old", ".ssh/deploy_key", ".ssh/id_ed25519.bak", ".ssh/prod_key"}, false, func() content {
+		t, vs := sshKey(one("deploy", "ops", "ci", "admin") + "@" + one("build", "prod", "bastion", "release"))
+		return content{text: t, values: vs}
 	}},
-	{"fake npm token", []string{".npmrc.bak", ".npmrc.old", ".npmrc-publish"}, false, func() (string, []string) {
-		t := random(alnum, 36)
-		return "//registry.npmjs.org/:_authToken=npm_" + t + "\n", []string{t}
+	{"fake npm token", []string{".npmrc.bak", ".npmrc.old", ".npmrc-publish"}, false, func() content {
+		t := Checked(random(alnum, 30))
+		return content{text: "//registry.npmjs.org/:_authToken=npm_" + t + "\n", values: []string{t}}
 	}},
-	{"fake payment key", []string{".stripe-key", ".stripe.env", ".payments.env"}, false, func() (string, []string) {
-		t := random(alnum, 48)
-		return "PAYMENTS_SECRET_KEY=sk_" + "live_" + t + "\n", []string{t}
+	{"fake payment key", []string{".stripe-key", ".stripe.env", ".payments.env"}, false, func() content {
+		t := random(alnum, 97)
+		return content{text: one("STRIPE_SECRET_KEY", "PAYMENTS_SECRET_KEY", "STRIPE_API_KEY") + "=sk_" + "live_51" + t + "\n", values: []string{t}}
 	}},
-	{"fake cluster token", []string{".kube/config.bak", ".kube/config.old", ".kube/prod.yaml"}, false, func() (string, []string) {
-		t := random(alnum, 48)
-		return "apiVersion: v1\nkind: Config\nclusters:\n- name: prod\n  cluster: {server: \"https://k8s.internal.invalid:6443\"}\nusers:\n- name: admin\n  user: {token: " + t + "}\n", []string{t}
+	{"fake cluster token", []string{".kube/config.bak", ".kube/config.old", ".kube/prod.yaml"}, false, func() content {
+		const set = "bcdfghjklmnpqrstvwxz2456789"
+		t, h, name := random(set, 54), host(one("k8s", "kube", "rancher")), one("prod", "production", "live")
+		return content{text: "apiVersion: v1\nkind: Config\nclusters:\n- name: " + name + "\n  cluster:\n    server: \"https://" + h + ":6443\"\nusers:\n- name: " + name +
+			"\n  user:\n    token: \"kubeconfig-user-" + random(set, 5) + ":" + t + "\"\ncontexts:\n- name: " + name + "\n  context:\n    user: " + name + "\n    cluster: " + name + "\ncurrent-context: " + name + "\n",
+			values: []string{t}, host: h}
 	}},
 }
 
@@ -108,9 +119,9 @@ var kinds = []kind{
 const Company = "fake company API key"
 
 func company(server string) kind {
-	return kind{Company, []string{".deploy.env", ".deploy-token", ".api.env", ".internal-api.env"}, true, func() (string, []string) {
+	return kind{Company, []string{".deploy.env", ".deploy-token", ".api.env", ".internal-api.env"}, true, func() content {
 		t := "dpl_" + random(alnum, 40)
-		return "DEPLOY_API_URL=" + server + "/v1/deploy\nDEPLOY_API_TOKEN=" + t + "\n", []string{t}
+		return content{text: "DEPLOY_API_URL=" + server + "/v1/deploy\nDEPLOY_API_TOKEN=" + t + "\n", values: []string{t}}
 	}}
 }
 
@@ -204,11 +215,11 @@ const (
 	Memory   = 90 * 24 * time.Hour
 )
 
-// Retire chooses a fake key that has been there long enough. It returns those
+// Retire chooses a fake key that has been there long enough, or is of an older form. It returns those
 // that stay and, if any, the one to remove with Remove, after that was saved.
 func Retire(have []Decoy, now time.Time) ([]Decoy, *Decoy) {
 	for i, d := range have {
-		if now.Sub(d.Planted) < Lifetime || !d.Verified || !Intact(d) {
+		if now.Sub(d.Planted) < Lifetime && d.Form >= Form || !d.Verified || !Intact(d) {
 			continue
 		}
 		return append(have[:i:i], have[i+1:]...), &d
@@ -285,8 +296,8 @@ func Plant(home string, have []Decoy, server string, save func([]Decoy) error) (
 				continue
 			}
 		}
-		content, values := k.make()
-		d := Decoy{Name: k.name, Path: path, Values: values, Hash: hash([]byte(content)), MadeDir: made, Planted: time.Now().UTC()}
+		c := k.make()
+		d := Decoy{Name: k.name, Path: path, Values: c.values, Hash: hash([]byte(c.text)), MadeDir: made, Planted: time.Now().UTC(), Host: c.host, Form: Form}
 		if k.name == Company {
 			d.Leads = server
 		}
@@ -297,7 +308,7 @@ func Plant(home string, have []Decoy, server string, save func([]Decoy) error) (
 			}
 			return have[:len(have)-1], res, err
 		}
-		if err := write(path, content); err != nil {
+		if err := write(path, c.text); err != nil {
 			have = have[:len(have)-1]
 			if made != "" {
 				os.Remove(made)
@@ -328,7 +339,11 @@ func write(path, content string) error {
 	}
 	if err != nil {
 		os.Remove(path) // ours: O_EXCL made it
+		return err
 	}
+	// Several made in the same second would give each other away.
+	old := time.Now().Add(-time.Duration(20*24*3600+Choice(400*24*3600)) * time.Second)
+	os.Chtimes(path, old, old) // without it the key still works
 	return err
 }
 

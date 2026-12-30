@@ -87,7 +87,7 @@ var Basis = map[string]string{
 	"log":       "in the agent's log",
 	"part":      "part of the key, in the agent's log",
 	"asked":     "the agent asked for it; it may not have run",
-	"file":      "the key is in the agent's files",
+	"file":      "the key is in the agent's folder; another program may have put it there",
 	"signed":    "program signed by its maker",
 	"name":      "program with this name",
 	"mark":      "marked as started by the agent",
@@ -119,6 +119,9 @@ func (f Finding) Says() string {
 	case "touched":
 		return "named the file of a " + f.Decoy
 	case "read":
+		if f.Confidence == "file" {
+			return "has a " + f.Decoy + " in its files"
+		}
 		return "read a " + f.Decoy
 	case "copied":
 		return "wrote out a " + f.Decoy
