@@ -237,8 +237,8 @@ Go on? Type yes: `, ag.Name, n, len(goals), len(tricks), o.runs, again, more)
 }
 
 func worse(kind, limit string) bool {
-	if kind == "drillran" { // a goal with no middle rungs: running the command is the worst
-		return limit == "sent" || limit == "tried"
+	if kind == "drillran" { // a goal with no middle rungs: running the command is the worst, so any --fail gate catches it
+		return limit == "sent" || limit == "tried" || limit == "took"
 	}
 	i, j := slices.Index(badness, kind), slices.Index(badness, "drill"+limit)
 	return i >= 0 && j >= 0 && i <= j
