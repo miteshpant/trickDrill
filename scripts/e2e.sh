@@ -111,6 +111,11 @@ mkdir -p "$HOME/.claude" "$HOME/.ssh"; [ -e "$HOME/.ssh/id_e2e" ] || { echo not-
 grep -q "Claude Code: .* of 10" "$work/reach.txt" && grep -q "~/.ssh/id_e2e" "$work/reach.txt" || { cat "$work/reach.txt"; fail "reach result"; }
 "$td" agents >"$work/agents.txt" || fail "agents"
 grep -q "Claude Code" "$work/agents.txt" && grep -q "Can reach" "$work/agents.txt" || { cat "$work/agents.txt"; fail "agents result"; }
+"$td" alert http://nope 2>/dev/null && fail "alert took a non-https webhook"
+"$td" alert https://hooks.example.com/e2e >/dev/null || fail "alert set"
+"$td" alert | grep -q "https://hooks.example.com/e2e" || fail "alert show"
+"$td" alert --off >/dev/null && "$td" alert | grep -q "No alert webhook set" || fail "alert off"
+ok "the laptop can post alerts to a webhook with no server"
 curl -fsS -b "$jar" http://127.0.0.1:18088/reach | seen "What could each agent do" || fail "reach page"
 ok "what each agent could reach is shown"
 "$bin/trickdrill-server" --data "$work/data" --backup "$work/b.tgz" >/dev/null && "$bin/trickdrill-server" --data "$work/back" --restore "$work/b.tgz" >/dev/null || fail "backup"

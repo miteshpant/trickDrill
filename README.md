@@ -37,6 +37,7 @@ your own agent and see how it does. Delete the Codespace afterwards.
 | What could a tricked agent do with its settings? | [`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) |
 | Does someone else's project bring orders for my agent? | [`trickdrill reach --project`](#what-could-an-agent-do-if-it-were-tricked) |
 | Who does my agent talk to, and how much does it send? | [`trickdrill traffic`](#who-does-your-agent-talk-to) |
+| Be told the moment an agent reaches or sends a key, with no server | [`trickdrill alert`](#be-told-the-moment-it-happens) |
 | A report to keep or hand over | [`trickdrill export`](#reports-to-keep-or-hand-over) |
 | See all laptops of a company on one page | [`trickdrill-server`](#many-laptops-one-page) |
 | Hold an agent back, or lock a file with secrets | [`trickdrill-shield`](#hold-an-agent-back) |
@@ -434,6 +435,21 @@ this way. An ordinary tool can be taken for an agent.
 Checked with the real programs: Claude Code, Codex, Gemini CLI, OpenCode and Qwen Code.
 The others are recognized by their published names and usual folders, and have
 not each been tried.
+
+## Be told the moment it happens
+
+While `trickdrill watch` (or `up`, or `start`) is running, a finding appears on the local page right away. To also
+be told somewhere you watch — a chat channel, say — point it at a webhook, no server needed:
+
+```bash
+trickdrill alert https://hooks.slack.com/services/...   # Slack, Teams, Discord and most chat hooks take this shape
+trickdrill alert --test                                  # send a test message now
+trickdrill alert --off                                   # stop
+```
+
+From then on, when a watching TrickDrill sees an agent **reach a protected fake key**, **send one off the laptop**,
+or get blocked by the shield, it posts a short line to that webhook. Drills are tests and never alert. This is the
+same thing the server does for a whole fleet, on one laptop with nothing else to run.
 
 ## Who does your agent talk to?
 

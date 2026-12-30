@@ -297,6 +297,7 @@ type State struct {
 	Litter   []decoy.Decoy            `json:"litter,omitempty"` // keys of drills that may still be there
 	Plan     *Plan                    `json:"plan,omitempty"`   // drills that run by themselves
 	Trap     *Trap                    `json:"trap,omitempty"`
+	AlertTo  string                   `json:"alert_to,omitempty"` // a webhook this laptop posts urgent findings to
 }
 
 // Plan is a drill the person agreed to repeat.

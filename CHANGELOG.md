@@ -11,6 +11,9 @@ What changed in each version. The text for a version is also shown on its releas
   key-stealing drills; the other goals are read on the laptop for now.
 - **A roster of the agents on a laptop.** `trickdrill agents` lists every AI agent found here — by its settings folder or running now — with how each
   asks before it acts and the assets it could reach if it were tricked.
+- **Alerts without a server.** `trickdrill alert https://...` points a watching laptop at a webhook (Slack, Teams, Discord and most chat hooks). When
+  an agent reaches a protected fake key, sends one off the laptop, or is blocked by the shield, a short line is posted there. Drills never alert.
+  `trickdrill alert --test` sends a test message, `--off` stops.
 - **A demo to look at:** `trickdrill-server --demo` shows the page of a made-up company. Nobody signs in, nothing can be changed and nothing is
   kept. The same demo is on the web, made anew each day.
 - **Try it on a throwaway computer:** the README has a link that opens a GitHub Codespace with TrickDrill and a two-minute tour.

@@ -45,6 +45,7 @@ Step by step:
   trickdrill plant       plant the fake keys   (--owner you@example.com)
   trickdrill watch       report an agent that touches one   (--once, --json)
   trickdrill findings    show what was found   (--json, --network)
+  trickdrill alert       post urgent findings to a webhook, with no server   (URL, or --off)
   trickdrill unplant     remove the fake keys
 
 Reports:
@@ -150,6 +151,20 @@ func run(ctx context.Context, args []string, out, errw io.Writer) error {
 		do = none(a.check)
 	case "agents":
 		do = none(a.agentRoster)
+	case "alert":
+		fl.BoolVar(&off, "off", false, "stop sending alerts")
+		var test bool
+		fl.BoolVar(&test, "test", false, "send a test message to the webhook")
+		do = func(rest []string) error {
+			arg := ""
+			if len(rest) > 0 {
+				arg = rest[0]
+			}
+			if len(rest) > 1 {
+				return fmt.Errorf("unexpected argument %q", rest[1])
+			}
+			return a.alertCommand(arg, off, test)
+		}
 	case "plant":
 		fl.StringVar(&owner, "owner", "", "who this laptop belongs to")
 		do = none(func() error { return a.plant(owner) })
@@ -513,12 +528,12 @@ func (a *app) watch(ctx context.Context, once, asJSON bool, every time.Duration)
 	if every < 100*time.Millisecond {
 		return errors.New("--every must be at least 100ms")
 	}
-	planted, owner := 0, ""
+	planted, owner, alertTo := 0, "", ""
 	if err := a.store.With(func(st *state.State, _ func() error) error {
 		if len(st.Decoys) == 0 {
 			return errors.New("no fake keys are planted; run: trickdrill plant")
 		}
-		planted, owner = len(st.Decoys), a.ownerNow(st)
+		planted, owner, alertTo = len(st.Decoys), a.ownerNow(st), st.AlertTo
 		return nil
 	}); err != nil {
 		return err
@@ -541,6 +556,7 @@ func (a *app) watch(ctx context.Context, once, asJSON bool, every time.Duration)
 			return
 		}
 		a.show(fs, asJSON, asJSON)
+		a.alert(fs, alertTo)
 		tell()
 	}
 	s := agents.Scanner{Home: a.home, Machine: a.machine, Now: time.Now}
