@@ -209,9 +209,16 @@ func Digest(parts ...string) string {
 }
 
 // Plain keeps only characters that are safe in a terminal, a page and a log.
-func Plain(s string, max int) string {
+func Plain(s string, max int) string { return only(s, "-_.:", max) }
+
+// Words is Plain for a few words, with single spaces between them.
+func Words(s string, max int) string {
+	return strings.TrimSpace(only(strings.Join(strings.Fields(s), " "), "-_.:;,() ", max))
+}
+
+func only(s, also string, max int) string {
 	s = strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.:", r) {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(also, r) {
 			return r
 		}
 		return -1

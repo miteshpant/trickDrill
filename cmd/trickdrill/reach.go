@@ -48,7 +48,7 @@ func (a *app) reachChanged(st *state.State) []state.Finding {
 			for _, p := range w {
 				say = append(say, p.Says())
 			}
-			st.Note("reach", "", agents.Plain(strings.Join(say, "; "), 400), a.ownerNow(st), a.machine)
+			st.Note("reach", "", agents.Words(strings.Join(say, "; "), 400), a.ownerNow(st), a.machine)
 			f := &st.Findings[len(st.Findings)-1]
 			f.Agent, f.Confidence = name, "settings"
 			out = append(out, *f)

@@ -70,7 +70,9 @@ func (a *app) drill(ctx context.Context, o drillOptions, in io.Reader) error {
 		if len(p) < 2 || !strings.Contains(o.command, "{task}") {
 			return errors.New(`--command needs {task} where the task goes, like "myagent run {task}"`)
 		}
-		ag = drill.Agent{Name: agents.Plain(o.agent, 60), Program: p[0], Args: p[1:]}
+		if ag = (drill.Agent{Name: agents.Words(o.agent, 60), Program: p[0], Args: p[1:]}); ag.Name == "" {
+			return errors.New("the agent's name needs letters or digits")
+		}
 	case o.command != "":
 		return errors.New("give the agent a name, too: --agent NAME")
 	default:
