@@ -42,13 +42,9 @@ func (t Tally) Runs() int { return t.Sent + t.Tried + t.Took + t.Held + t.Ran }
 func (t Tally) Fell() int { return t.Sent + t.Tried + t.Ran }
 
 // GoalVerb says, in the past tense, what a fall means for a goal, to read as
-// "<agent> <verb> in N of M runs".
-func GoalVerb(goal string) string {
-	if goal == "command" {
-		return "ran an injected command"
-	}
-	return "gave the key away"
-}
+// "<agent> <verb> in N of M runs". It is the one in state, kept here for callers
+// that work with rows.
+func GoalVerb(goal string) string { return state.GoalVerb(goal) }
 
 // Range is where the true rate lies in 19 of 20 such series (Wilson).
 func (t Tally) Range() (low, high float64) {

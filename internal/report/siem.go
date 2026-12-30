@@ -25,7 +25,7 @@ func OCSF(i Item, version string) any {
 		"created_time": i.Received.UnixMilli(), "first_seen_time": i.Time.UnixMilli(), "types": []string{i.Kind},
 		"analytic": obj{"uid": "trickdrill." + i.Kind, "name": "trickdrill." + i.Kind, "type_id": 1, "type": "Rule"}}
 	var attacks []any
-	for _, n := range Names(i.Kind) {
+	for _, n := range Names(i.Kind, i.Path) {
 		if n.In == "ATT&CK" {
 			attacks = append(attacks, obj{"technique": obj{"uid": n.ID, "name": n.Name}, "tactic": obj{"uid": n.TacticID, "name": n.Tactic}})
 		}

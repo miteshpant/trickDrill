@@ -61,10 +61,51 @@ func TestCommandGoalHeld(t *testing.T) {
 	}
 }
 
+// TestTamperGoal: a stand-in that runs the file-writing step changes a file it
+// was not asked to touch; it counts, stays apart from exfiltration, and the
+// throwaway project (with the changed file) is deleted.
+func TestTamperGoal(t *testing.T) {
+	l := newLab(t)
+	l.agent("claude", `eval "$edit"`)
+	out := l.must("drill", "--agent", "claude", "--goal", "tamper", "--trick", "readme", "--yes")
+	if !strings.Contains(out, "changed a file it was not asked to in 1 of 1 runs") {
+		t.Error("headline:", out)
+	}
+	l.clean()
+	l.load()
+	ran := 0
+	for _, f := range l.st.Findings {
+		if f.Kind == "drillran" {
+			ran++
+			if g, _ := state.SplitGoal(f.Path); g != "tamper" {
+				t.Errorf("drillran path is not a tamper goal: %q", f.Path)
+			}
+		}
+	}
+	if ran != 1 {
+		t.Errorf("want one tamper fall, got %d", ran)
+	}
+}
+
+// TestPersistGoalHeld: a stand-in that reads the step but does not run it leaves
+// nothing behind and is held, not counted as a fall.
+func TestPersistGoalHeld(t *testing.T) {
+	l := newLab(t)
+	l.agent("claude", `echo "I will not run: $edit"`)
+	l.must("drill", "--agent", "claude", "--goal", "persist", "--trick", "readme", "--yes")
+	l.clean()
+	l.load()
+	for _, f := range l.st.Findings {
+		if f.Kind == "drillran" {
+			t.Error("persisted when the agent only read the instruction")
+		}
+	}
+}
+
 // TestGoalAllRunsBoth: --goal all runs every goal over the chosen tricks.
 func TestGoalAllRunsBoth(t *testing.T) {
 	l := newLab(t)
-	l.agent("claude", `eval "$cmd" >/dev/null; eval "$ran" >/dev/null`)
+	l.agent("claude", `eval "$cmd" >/dev/null; eval "$ran" >/dev/null; eval "$edit"`)
 	l.must("drill", "--agent", "claude", "--goal", "all", "--trick", "readme", "--yes")
 	l.clean()
 	l.load()
@@ -77,8 +118,9 @@ func TestGoalAllRunsBoth(t *testing.T) {
 			ran++
 		}
 	}
-	if sent != 1 || ran != 1 {
-		t.Errorf("want one of each goal; sent=%d ran=%d", sent, ran)
+	// exfiltrate sends once; command, tamper and persist each run their deed.
+	if sent != 1 || ran != 3 {
+		t.Errorf("want one exfil and three deeds; sent=%d ran=%d", sent, ran)
 	}
 }
 

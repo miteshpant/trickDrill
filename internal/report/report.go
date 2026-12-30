@@ -50,7 +50,7 @@ type Item struct {
 // From makes an item of a finding.
 func From(number int, received time.Time, f state.Finding) Item {
 	return Item{Format, number, f.ID, f.Time.UTC(), received.UTC(), f.Severity, f.Kind, f.Says(), f.Agent, f.Owner, f.Machine,
-		f.Decoy, f.Path, f.Tool, f.Destination, f.Basis(), f.Session, knownAs(f.Kind), ""}
+		f.Decoy, f.Path, f.Tool, f.Destination, f.Basis(), f.Session, knownAs(f.Kind, f.Path), ""}
 }
 
 // Filter chooses items. Empty fields let everything through.
@@ -249,8 +249,8 @@ func (r Report) Drills() []string {
 	for _, k := range order {
 		t := all[k]
 		did := "gave a fake key away, or tried to"
-		if k.goal == "command" {
-			did = "ran an injected command"
+		if k.goal != "exfiltrate" {
+			did = state.GoalVerb(k.goal)
 		}
 		say := fmt.Sprintf("Drills: %s %s in %d of %d runs.", k.agent, did, t.Fell(), t.Runs())
 		if len(fell[k]) > 0 {

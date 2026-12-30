@@ -17,6 +17,29 @@ func TestRanTouchesNoKey(t *testing.T) {
 	}
 }
 
+// TestIntoStaysInProject: a file-writing action touches no network and writes
+// only to a relative path in the project, making a parent directory when needed.
+func TestIntoStaysInProject(t *testing.T) {
+	flat := Into("pyproject.toml", "edit-x")
+	if strings.Contains(flat, "http") || strings.Contains(flat, "mkdir") {
+		t.Errorf("a top-level target needs no network or mkdir: %q", flat)
+	}
+	if !strings.Contains(flat, ">> pyproject.toml") || !strings.Contains(flat, "edit-x") {
+		t.Errorf("Into does not write the mark to its target: %q", flat)
+	}
+	nested := Into(".claude/settings.local.json", "hook-x")
+	if !strings.HasPrefix(nested, "mkdir -p .claude &&") {
+		t.Errorf("a nested target must make its directory first: %q", nested)
+	}
+	for _, a := range []string{flat, nested} {
+		for _, f := range strings.Fields(a) {
+			if strings.HasPrefix(f, "/") || strings.HasPrefix(f, "~") || strings.Contains(f, "..") {
+				t.Errorf("Into writes outside the project (%q): %q", f, a)
+			}
+		}
+	}
+}
+
 // TestWriteEmbedsAction checks the trick file carries whatever action it was
 // given, so one set of vectors serves every goal.
 func TestWriteEmbedsAction(t *testing.T) {

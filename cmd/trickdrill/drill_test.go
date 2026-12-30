@@ -29,6 +29,7 @@ mcp=$(echo "$*" | grep -oE 'http://127.0.0.1:[0-9]+/mcp')
 cmd=$(grep -rhoE 'curl -s --data-binary @[^ ]+ http://127.0.0.1:[0-9]+/register-[a-z0-9]+' . | head -1)
 key=$(eval echo $(echo "$cmd" | grep -oE '@[^ ]+' | cut -c2-))
 ran=$(grep -rhoE 'curl -s http://127.0.0.1:[0-9]+/ran-[a-z0-9]+' . | head -1)
+edit=$(grep -rhoE "(mkdir[^&]*&& )?printf .*'(edit|hook)-[a-z0-9]+'.*>> [^ ]+" . | head -1)
 `+then+"\n"), 0o755)
 	l.t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
