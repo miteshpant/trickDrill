@@ -57,6 +57,40 @@ func (a *app) reachChanged(st *state.State) []state.Finding {
 	return out
 }
 
+// agents lists the AI agents found on this laptop: whether each is running, how
+// it asks before acting, and the assets it could reach if it were tricked.
+func (a *app) agentRoster() error {
+	found := agents.Find(a.home)
+	return a.store.With(func(st *state.State, _ func() error) error {
+		fmt.Fprintf(a.out, "%s, owner: %s\n", a.machine, a.ownerNow(st))
+		if len(found) == 0 {
+			fmt.Fprintln(a.out, "\nNo known AI agent found. Others are found while `trickdrill watch` runs, by how they act.")
+		}
+		for _, in := range found {
+			name := in.Family.Name
+			run := "not running now"
+			if in.Running > 0 {
+				run = fmt.Sprintf("running (%d)", in.Running)
+			}
+			fmt.Fprintf(a.out, "\n%s — %s, approval: %s\n", name, run, in.Asks)
+			ps := a.reachOf(name, st)
+			if len(ps) == 0 {
+				fmt.Fprintln(a.out, "  Can reach: nothing risky found in its settings.")
+				continue
+			}
+			fmt.Fprintf(a.out, "  Can reach %d of 10:\n", reach.Score(ps))
+			for _, p := range ps {
+				fmt.Fprintf(a.out, "    + It %s.\n", p.Says())
+			}
+		}
+		for _, name := range unlisted(st) {
+			fmt.Fprintf(a.out, "\n%s — not on our list; seen in the last 7 days talking to an AI model and running commands.\n", name)
+		}
+		fmt.Fprintf(a.out, "\n%d agents are known by name. Run `trickdrill reach` for the setting that closes each, or `trickdrill drill` to test one.\n", len(agents.All))
+		return nil
+	})
+}
+
 func (a *app) reach(project string) error {
 	if project != "" {
 		dir, err := filepath.Abs(project)

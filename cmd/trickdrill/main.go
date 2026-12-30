@@ -39,6 +39,7 @@ const usage = `TrickDrill plants fake keys and tells you which AI agent takes on
 
 Step by step:
 
+  trickdrill agents      list the AI agents on this laptop and the assets each can reach
   trickdrill check       find the AI agents on this laptop
   trickdrill reach       what could each agent do if it were tricked?   (--project FOLDER)
   trickdrill plant       plant the fake keys   (--owner you@example.com)
@@ -147,6 +148,8 @@ func run(ctx context.Context, args []string, out, errw io.Writer) error {
 	switch args[0] {
 	case "check":
 		do = none(a.check)
+	case "agents":
+		do = none(a.agentRoster)
 	case "plant":
 		fl.StringVar(&owner, "owner", "", "who this laptop belongs to")
 		do = none(func() error { return a.plant(owner) })

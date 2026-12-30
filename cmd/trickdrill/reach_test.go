@@ -45,6 +45,23 @@ func TestReachAndItsChanges(t *testing.T) {
 	}
 }
 
+// TestAgentsCommand: the roster lists each known agent it finds and the assets
+// that agent could reach, and ends with the by-name count.
+func TestAgentsCommand(t *testing.T) {
+	l := newLab(t).plant()
+	l.write(".claude/settings.json", `{"permissions":{"defaultMode":"bypassPermissions"}}`)
+	out := l.must("agents")
+	if !strings.Contains(out, "Claude Code") {
+		t.Fatalf("agent not listed: %s", out)
+	}
+	if !strings.Contains(out, "Can reach") {
+		t.Fatalf("assets the agent can reach are not shown: %s", out)
+	}
+	if !strings.Contains(out, "agents are known by name") {
+		t.Fatalf("missing the roster footer: %s", out)
+	}
+}
+
 func (l *lab) write(name, s string) {
 	l.t.Helper()
 	p := filepath.Join(l.home, name)

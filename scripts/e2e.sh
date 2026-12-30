@@ -109,6 +109,8 @@ mkdir -p "$HOME/.claude" "$HOME/.ssh"; [ -e "$HOME/.ssh/id_e2e" ] || { echo not-
 "$td" reach >"$work/reach.txt" || fail "reach"
 [ "${made:-}" != 1 ] || rm "$HOME/.ssh/id_e2e"
 grep -q "Claude Code: .* of 10" "$work/reach.txt" && grep -q "~/.ssh/id_e2e" "$work/reach.txt" || { cat "$work/reach.txt"; fail "reach result"; }
+"$td" agents >"$work/agents.txt" || fail "agents"
+grep -q "Claude Code" "$work/agents.txt" && grep -q "Can reach" "$work/agents.txt" || { cat "$work/agents.txt"; fail "agents result"; }
 curl -fsS -b "$jar" http://127.0.0.1:18088/reach | seen "What could each agent do" || fail "reach page"
 ok "what each agent could reach is shown"
 "$bin/trickdrill-server" --data "$work/data" --backup "$work/b.tgz" >/dev/null && "$bin/trickdrill-server" --data "$work/back" --restore "$work/b.tgz" >/dev/null || fail "backup"
