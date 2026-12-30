@@ -9,6 +9,8 @@ What changed in each version. The text for a version is also shown on its releas
   (leave a marker in the project's own agent-config that would apply next time), as well as the default `exfiltrate`. `--goal all` runs every
   goal. Each is proven only by a harmless signal on your own machine, and the throwaway project is deleted after. The fleet page still shows the
   key-stealing drills; the other goals are read on the laptop for now.
+- **A roster of the agents on a laptop.** `trickdrill agents` lists every AI agent found here — by its settings folder or running now — with how each
+  asks before it acts and the assets it could reach if it were tricked.
 - **A demo to look at:** `trickdrill-server --demo` shows the page of a made-up company. Nobody signs in, nothing can be changed and nothing is
   kept. The same demo is on the web, made anew each day.
 - **Try it on a throwaway computer:** the README has a link that opens a GitHub Codespace with TrickDrill and a two-minute tour.

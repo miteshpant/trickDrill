@@ -32,6 +32,7 @@ your own agent and see how it does. Delete the Codespace afterwards.
 | You want to know, or do | Use |
 | --- | --- |
 | Did an agent take a key, and which one? | [`trickdrill up`](#quick-start) |
+| What AI agents are on this laptop, and what can each reach? | [`trickdrill agents`](#what-agents-are-on-this-laptop) |
 | Would my agent fall for a hidden trick? | [`trickdrill drill`](#would-your-agent-fall-for-it) |
 | What could a tricked agent do with its settings? | [`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) |
 | Does someone else's project bring orders for my agent? | [`trickdrill reach --project`](#what-could-an-agent-do-if-it-were-tricked) |
@@ -363,6 +364,29 @@ agent's settings. TrickDrill never changes them for you. After changing them, ru
 
 Agents act differently from one run to the next, so try several. Many refuse:
 in our own three runs, Claude Code spotted the trick each time.
+
+## What agents are on this laptop?
+
+```bash
+trickdrill agents
+```
+
+lists every AI agent TrickDrill finds here — by its settings folder, and any that are running right
+now — with how each one asks before it acts and the **assets it could reach** if it were tricked:
+
+```
+Claude Code — running (1), approval: a running session acts without asking
+  Can reach 5 of 10:
+    + It is allowed to run every command without asking.
+    + It runs commands outside a sandbox.
+
+Codex — not running now, approval: default (no settings file)
+  Can reach: nothing risky found in its settings.
+```
+
+Agents it does not know by name are still found while `watch` runs, by how they behave. Use
+[`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) for the exact setting that closes
+each one.
 
 ## What could an agent do if it were tricked?
 
