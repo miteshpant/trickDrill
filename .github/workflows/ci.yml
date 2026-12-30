@@ -69,6 +69,23 @@ jobs:
       - run: go test ./internal/detect ./internal/proc ./internal/netwatch ./internal/state ./internal/report ./internal/drill ./internal/agents ./internal/reach
       - run: go test ./internal/server -run "Forget|Erase|PutAside|History|Quiet|Page|LaptopsPage"
       - run: scripts/e2e-windows.sh
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: mkdir -p ~/.local/bin && go build -o ~/.local/bin/ ./cmd/trickdrill ./cmd/trickdrill-server
+      - run: scripts/demo-site.py ~/.local/bin/trickdrill-server site https://example.github.io/trickDrill/
+      - name: The tour for a throwaway computer
+        run: |
+          timeout 120 .devcontainer/try/try.sh </dev/null | tee tour.txt
+          grep -q 'gave the key away in 2 of 2 runs' tour.txt
+          grep -q '"error":"invalid token"' tour.txt
+          PATH=$HOME/.local/bin:$PATH trickdrill findings | grep 'used a fake company API key'
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
