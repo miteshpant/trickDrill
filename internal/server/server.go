@@ -64,6 +64,7 @@ type Server struct {
 	Proxy     bool      // a proxy in front adds the caller's address
 	hook      *http.Client
 	enter     func(ticket string) bool // see Local
+	guest     bool                     // see Demo
 }
 
 // New makes a server on a store.
@@ -154,6 +155,9 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) page(w http.ResponseWriter, status int, name string, data any) {
+	if m, ok := data.(map[string]any); ok && s.guest {
+		m["Demo"], m["Fresh"] = true, false
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pages.ExecuteTemplate(w, name, data); err != nil {
@@ -390,6 +394,14 @@ func (s *Server) in(strict bool, f func(http.ResponseWriter, *http.Request, sess
 
 func (s *Server) only(who []string, f func(http.ResponseWriter, *http.Request, session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if s.guest {
+			if !slices.Contains(who, guest.role) {
+				http.Error(w, "this is a demo: there is no such page", http.StatusNotFound)
+				return
+			}
+			f(w, r, guest)
+			return
+		}
 		c, err := r.Cookie(s.cookie())
 		var me session
 		if err == nil {
@@ -414,6 +426,9 @@ func (s *Server) only(who []string, f func(http.ResponseWriter, *http.Request, s
 
 // act records what a person is about to do. What cannot be recorded is not done.
 func (s *Server) act(w http.ResponseWriter, who, what string) bool {
+	if s.guest { // a visitor leaves no trace
+		return true
+	}
 	if err := s.Did(who, what); err != nil {
 		log.Print("history: ", err)
 		http.Error(w, "this could not be recorded, so it was not done", http.StatusInternalServerError)

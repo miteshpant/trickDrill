@@ -97,7 +97,7 @@ PATH="$work/standin:$PATH" "$td" drill --agent claude --trick readme,log --yes >
 grep -q "gave the key away in 2 of 2 runs" "$work/drill.txt" || { cat "$work/drill.txt"; fail "drill result"; }
 [ -z "$(ls -d "$HOME"/.github-token.* 2>/dev/null)" ] || fail "the drill left a key"
 drilled() { curl -fsS -b "$jar" http://127.0.0.1:18088/drills | seen '2 of 2'; }
-until_ok "a drill with a stand-in agent runs, cleans up and reaches the page" 90 drilled
+until_ok "a drill with a stand-in agent runs, cleans up and reaches the page" 30 drilled
 mkdir -p "$HOME/.claude" "$HOME/.ssh"; [ -e "$HOME/.ssh/id_e2e" ] || { echo not-a-key >"$HOME/.ssh/id_e2e"; made=1; }
 "$td" reach >"$work/reach.txt" || fail "reach"
 [ "${made:-}" != 1 ] || rm "$HOME/.ssh/id_e2e"

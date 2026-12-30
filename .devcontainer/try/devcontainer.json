@@ -1,0 +1,10 @@
+{
+  "name": "Try TrickDrill",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "onCreateCommand": "bash .devcontainer/try/try.sh install",
+  "postAttachCommand": "bash .devcontainer/try/try.sh hello",
+  "forwardPorts": [8088],
+  "portsAttributes": {
+    "8088": { "label": "Your TrickDrill page", "onAutoForward": "silent" }
+  }
+}
