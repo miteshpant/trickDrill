@@ -451,6 +451,8 @@ From then on, when a watching TrickDrill sees an agent **reach a protected fake 
 or get blocked by the shield, it posts a short line to that webhook. Drills are tests and never alert. This is the
 same thing the server does for a whole fleet, on one laptop with nothing else to run.
 
+Set the webhook before you start watching; a watcher that is already running picks up the change when it next starts.
+
 ## Who does your agent talk to?
 
 ```bash
