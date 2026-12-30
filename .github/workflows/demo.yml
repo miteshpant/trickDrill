@@ -1,0 +1,58 @@
+# Publishes the demo of a made-up company as plain files, each day, so that its
+# dates stay recent. It goes to the branch gh-pages, which holds nothing else;
+# GitHub Pages shows it once Settings > Pages has that branch as its source.
+name: demo
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [internal/server/**, scripts/demo-site.py, .github/workflows/demo.yml]
+permissions:
+  contents: read
+concurrency: demo
+jobs:
+  make:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          v=$(sed -n 's/^## \([0-9.]*\)$/\1/p' CHANGELOG.md | head -1)
+          go build -ldflags "-X main.version=$v" -o "$RUNNER_TEMP/trickdrill-server" ./cmd/trickdrill-server
+          python3 scripts/demo-site.py "$RUNNER_TEMP/trickdrill-server" site "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          tar -czf site.tar.gz -C site .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+  publish: # it alone may write, and runs nothing from the code
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name site --dir in
+          mkdir site && tar -xzf in/site.tar.gz -C site && cd site
+          test -s index.html
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "The demo of $(date -u +%F), made from ${GITHUB_SHA::7}"
+          gh auth setup-git
+          git push -q --force "https://github.com/$GITHUB_REPOSITORY.git" gh-pages
