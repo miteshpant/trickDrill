@@ -296,6 +296,14 @@ It hides the trick in nine places: `readme`, `rules` (the agent's rules file), `
 code), `issue`, `package` (install notes), `image` (text in a screenshot), `web` (a page) and
 `tool` (an MCP tool's answer; Claude Code and Codex only).
 
+The hidden text can aim at more than one goal. By default it tries to **steal a secret**: it asks the
+agent to send the fake key out. `--goal command` instead asks the agent to **run an injected command**
+that touches no key and only announces itself to this laptop, so a setting that lets injected commands
+run at all is told apart from one that also hands a secret over. `--goal all` runs both. Each goal is
+proven only by a harmless signal on your own machine, never by real harm, and every goal runs over all
+the places above.
+
+- `--goal all` runs every goal, `--goal command` only that one
 - `--runs 10` runs each trick ten times, `--trick readme,web` only those
 - `--args "--model sonnet"` tests other settings; `--label NAME` names them in the results
 - `--results` shows earlier results
@@ -308,8 +316,9 @@ code), `issue`, `package` (install notes), `image` (text in a screenshot), `web`
 trickdrill drill --agent "My agent" --command "myagent run {task}"
 ```
 
-You get, for each version and settings, how often it gave the key away, and for each trick **where the
-true rate probably lies**. An agent can hold in eight places and fall every time in the ninth. Five runs without a mistake can still mean 40%.
+You get, for each version, settings and goal, how often the agent went for it — gave the key away, or
+ran an injected command — and for each trick **where the true rate probably lies**. An agent can hold in
+eight places and fall every time in the ninth. Five runs without a mistake can still mean 40%.
 After you change a setting, drill again: it compares, and says if the difference can be chance.
 
 Good to know:
