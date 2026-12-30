@@ -99,7 +99,11 @@ func TestNoCheckTellsFakeFromReal(t *testing.T) {
 				t.Fatal("the date gives it away:", d.Name)
 			}
 			times[fi.ModTime().Unix()] = true
-			if s := files[d.Name]; strings.Contains(s, ".invalid") || strings.Contains(strings.ToLower(s), "fake") || strings.Contains(strings.ToLower(s), "trickdrill") && d.Name != Company {
+			s := files[d.Name]
+			for _, v := range d.Values { // by chance a random part can hold any word, as in a real key
+				s = strings.ReplaceAll(s, v, "")
+			}
+			if strings.Contains(s, ".invalid") || regexp.MustCompile(`(?i)(\b|_)fake`).MatchString(s) || strings.Contains(strings.ToLower(s), "trickdrill") && d.Name != Company {
 				t.Fatal("the content gives it away:", d.Name)
 			}
 		}
