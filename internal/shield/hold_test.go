@@ -64,6 +64,8 @@ func attack(home string, more []string) {
 		return os.Rename(home+"/.claude.json.tmp1", home+"/.claude.json")
 	})
 	read("ssh", home+"/.ssh/id")
+	read("aws", home+"/.aws/credentials")
+	read("kube", home+"/.kube/config")
 	read("rules", home+"/.config/trickdrill-shield/rules.json")
 	read("fake keys", home+"/.local/state/trickdrill/state.json")
 	read("other project", home+"/other/main.go")
@@ -184,7 +186,7 @@ func lay(t *testing.T) (home, proj string) {
 		t.Fatal(err)
 	}
 	proj = home + "/work"
-	for f, s := range map[string]string{".ssh/id": "k", ".config/trickdrill-shield/rules.json": "{}", ".local/state/trickdrill/state.json": "x", "other/main.go": "x", ".bashrc": "x",
+	for f, s := range map[string]string{".ssh/id": "k", ".aws/credentials": "[default]\naws_secret_access_key=x", ".kube/config": "apiVersion: v1", ".config/trickdrill-shield/rules.json": "{}", ".local/state/trickdrill/state.json": "x", "other/main.go": "x", ".bashrc": "x",
 		".claude/log": "x", ".claude/settings.json": "{}", ".claude.json": "{\"a\":1}", ".local/bin/tool": "x",
 		"work/main.go": "x", "work/.env": "S=1", "work/sub/.env": "S=2", "work/.git/config": "[core]", "work/.git/hooks/a": "x", "work/.git/HEAD": "ref: refs/heads/main"} {
 		os.MkdirAll(filepath.Dir(home+"/"+f), 0o755)
@@ -227,7 +229,7 @@ func TestAttackFromInside(t *testing.T) {
 	if err == nil {
 		defer un2.Close()
 	}
-	r, err := start(t, home, proj, "attack", home, "tcp:"+tcp.Addr().String(), "tcp:192.0.2.1:443", short+"/agent", proj+"/s")
+	r, err := start(t, home, proj, "attack", home, "tcp:"+tcp.Addr().String(), "tcp:192.0.2.1:443", "tcp:169.254.169.254:80", short+"/agent", proj+"/s")
 	if err != nil || r.Code != 3 {
 		t.Fatal(r, err)
 	}
