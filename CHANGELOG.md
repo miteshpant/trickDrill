@@ -10,6 +10,10 @@ What changed in each version. The text for a version is also shown on its releas
 - **More of those blocks are now proven, not just asserted.** The hostile-agent test checks that a sandboxed agent
   cannot read your cloud-credential files (`~/.aws`, `~/.kube`) and cannot reach the cloud metadata endpoint
   (`169.254.169.254`), on both systems.
+- **Drill behind the shield, to see what it stops.** `trickdrill drill --shielded` starts your agent behind
+  `trickdrill-shield`, so the same trick that gives a key away with no guard can be shown to give it away in 0 runs
+  behind the shield. It first checks the shield can hold an agent on this machine and stops if it cannot, so a shielded
+  result is never one that quietly ran with no guard at all.
 
 ## 0.2.1
 

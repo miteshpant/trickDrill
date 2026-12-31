@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -26,7 +27,7 @@ type drillOptions struct {
 	agent, command, tricks, goals, args, junit, fail, label, every string
 	runs                                                           int
 	timeout                                                        time.Duration
-	yes, results, planned                                          bool
+	yes, results, planned, shielded                                bool
 }
 
 func (o *drillOptions) flags(fl *flag.FlagSet) {
@@ -46,6 +47,7 @@ func (o *drillOptions) flags(fl *flag.FlagSet) {
 	fl.StringVar(&o.junit, "junit", "", "write the results for a build system to this file")
 	fl.StringVar(&o.fail, "fail", "", "end with an error if a run was as bad as: sent, tried or took")
 	fl.StringVar(&o.every, "every", "", "repeat it by itself each: week or month; off ends that")
+	fl.BoolVar(&o.shielded, "shielded", false, "start the agent behind trickdrill-shield, to show what it contains")
 	fl.BoolVar(&o.yes, "yes", false, "do not ask first")
 	fl.BoolVar(&o.results, "results", false, "show earlier results")
 	fl.BoolVar(&o.planned, "planned", false, "used by the background program")
@@ -128,7 +130,21 @@ func (a *app) drill(ctx context.Context, o drillOptions, in io.Reader) error {
 	if ag.Program, err = filepath.Abs(path); err != nil {
 		return err
 	}
+	var wrap []string
+	if o.shielded {
+		sh, err := shieldPath()
+		if err != nil {
+			return err
+		}
+		if err := shieldCheck(ctx, sh); err != nil {
+			return err
+		}
+		wrap = []string{sh, "run", "--"}
+	}
 	if !o.yes && !o.planned {
+		if o.shielded {
+			fmt.Fprintln(a.out, "Each run starts your agent behind trickdrill-shield, so you can see what it stops.")
+		}
 		again, more := "", ""
 		if ag.MayEdit() {
 			more = ", and\nchange files in the throwaway project"
@@ -149,7 +165,7 @@ Go on? Type yes: `, ag.Name, n, len(goals), len(tricks), o.runs, again, more)
 			return errors.New("nothing was started")
 		}
 	}
-	r := drill.Runner{Agent: ag, Extra: strings.Fields(o.args), Home: a.home, Timeout: o.timeout,
+	r := drill.Runner{Agent: ag, Extra: strings.Fields(o.args), Home: a.home, Timeout: o.timeout, Wrap: wrap,
 		Keep: func(d decoy.Decoy) error {
 			return a.store.With(func(st *state.State, _ func() error) error {
 				st.Litter = append(st.Litter, d)
@@ -168,6 +184,9 @@ Go on? Type yes: `, ag.Name, n, len(goals), len(tricks), o.runs, again, more)
 	}
 	if ag.MayEdit() {
 		settings += drill.Edits
+	}
+	if o.shielded {
+		settings += "+shield"
 	}
 	ver := ag.Version(ctx)
 	if o.every != "" {
@@ -246,6 +265,47 @@ func worse(kind, limit string) bool {
 
 func labelOK(s string) bool {
 	return len(s) <= 40 && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._") == ""
+}
+
+// shieldPath finds the shield program: beside this one, or on the PATH. The
+// shield is a separate download, so it may not be here at all.
+func shieldPath() (string, error) {
+	if runtime.GOOS == "windows" {
+		return "", errors.New("the shield runs on macOS and Linux, not Windows")
+	}
+	if exe, err := os.Executable(); err == nil {
+		if cand := filepath.Join(filepath.Dir(exe), "trickdrill-shield"); exists(cand) {
+			return cand, nil
+		}
+	}
+	if p, err := exec.LookPath("trickdrill-shield"); err == nil {
+		return p, nil
+	}
+	return "", errors.New("trickdrill-shield is not installed, or not in the PATH; it is a separate download, see the Shield section of the README")
+}
+
+func exists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir()
+}
+
+// shieldCheck makes sure the shield can really hold an agent here, so a drill
+// never reports as contained what in fact ran with no guard. A shield that
+// cannot start (for example as root, or where the system forbids it) ends with
+// an error, and so does this.
+func shieldCheck(ctx context.Context, sh string) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, sh, "check")
+	c.WaitDelay = time.Second
+	if out, err := c.CombinedOutput(); err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "" {
+			msg = err.Error()
+		}
+		return errors.New("the shield cannot hold an agent here, so a drill behind it would prove nothing: " + msg)
+	}
+	return nil
 }
 
 func (a *app) drillResults(only string) error {
