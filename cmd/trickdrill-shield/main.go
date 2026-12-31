@@ -37,12 +37,12 @@ addresses you allow, and see only its project.
   trickdrill-shield check             can this computer hold an agent? changes nothing
   trickdrill-shield rules             what is allowed and hidden
 
-  trickdrill-shield allow NAME        an address, like docs.example.com or *.example.com,
+  trickdrill-shield allow NAME...     addresses, like docs.example.com or *.example.com,
                                       or "code": GitHub and where packages come from
-  trickdrill-shield forbid NAME       never reach it, also if it is allowed
-  trickdrill-shield hide PATH         a file or folder the agent must not see
-  trickdrill-shield show PATH         one outside the project that it may read
-  trickdrill-shield forget NAME|PATH  take a rule back
+  trickdrill-shield forbid NAME...    never reach them, also if allowed
+  trickdrill-shield hide PATH...      files or folders the agent must not see
+  trickdrill-shield show PATH...      ones outside the project that it may read
+  trickdrill-shield forget NAME|PATH...  take rules back
 
   trickdrill-shield lock FILE         make a file with secrets useless to whoever copies it
   trickdrill-shield unlock FILE       make it readable again, with its key
@@ -106,10 +106,10 @@ func run(args []string) (int, error) {
 		}
 		return 0, a.lockCommand(args[0], rest[0])
 	case "allow", "forbid", "hide", "show", "forget":
-		if len(rest) != 1 {
-			return 1, fmt.Errorf("say one, like: trickdrill-shield %s %s", args[0], map[string]string{"allow": "docs.example.com", "forbid": "example.com", "hide": "FOLDER", "show": "FOLDER", "forget": "docs.example.com"}[args[0]])
+		if len(rest) == 0 {
+			return 1, fmt.Errorf("say at least one, like: trickdrill-shield %s %s", args[0], map[string]string{"allow": "docs.example.com", "forbid": "example.com", "hide": "FOLDER", "show": "FOLDER", "forget": "docs.example.com"}[args[0]])
 		}
-		return 0, a.change(args[0], rest[0])
+		return 0, a.change(args[0], rest)
 	}
 	return 1, fmt.Errorf("there is no command %q; see: trickdrill-shield help", args[0])
 }
@@ -167,7 +167,10 @@ func (a *app) save(r rules) error {
 	return os.Rename(f.Name(), a.rules)
 }
 
-func (a *app) change(verb, what string) error {
+// change applies one verb to one or more names or paths at once. Every
+// argument is resolved and applied in memory first; if any is bad, nothing is
+// saved, so a mistake in the third folder does not leave the first two set.
+func (a *app) change(verb string, whats []string) error {
 	if os.Getenv("TRICKDRILL_SHIELD") != "" {
 		return errors.New("rules cannot be changed from behind the guard")
 	}
@@ -175,46 +178,33 @@ func (a *app) change(verb, what string) error {
 	if err != nil {
 		return err
 	}
-	path := verb == "hide" || verb == "show" || verb == "forget" && strings.ContainsAny(what, `/\~`)
-	if path {
-		if what == "~" || strings.HasPrefix(what, "~/") {
-			what = a.home + what[1:]
-		}
-		if what, err = filepath.Abs(what); err != nil {
+	for _, raw := range whats {
+		what, err := a.resolve(verb, raw)
+		if err != nil {
 			return err
 		}
-		if real, err := filepath.EvalSymlinks(what); err == nil {
-			what = real
-		} else if verb != "forget" {
-			return err
+		drop := func(l *[]string) bool {
+			n := len(*l)
+			*l = slices.DeleteFunc(*l, func(x string) bool { return x == what })
+			return len(*l) < n
 		}
-		if home, _ := filepath.EvalSymlinks(a.home); verb == "show" && (home == what || strings.HasPrefix(home, strings.TrimSuffix(what, "/")+"/")) {
-			return errors.New("that would show your whole home folder")
+		had := false
+		for _, l := range []*[]string{&r.Allow, &r.Forbid, &r.Hide, &r.Show} {
+			had = drop(l) || had
 		}
-	} else if what, err = shield.Tidy(what); err != nil {
-		return err
-	}
-	drop := func(l *[]string) bool {
-		n := len(*l)
-		*l = slices.DeleteFunc(*l, func(x string) bool { return x == what })
-		return len(*l) < n
-	}
-	had := false
-	for _, l := range []*[]string{&r.Allow, &r.Forbid, &r.Hide, &r.Show} {
-		had = drop(l) || had
-	}
-	switch verb {
-	case "allow":
-		r.Allow = append(r.Allow, what)
-	case "forbid":
-		r.Forbid = append(r.Forbid, what)
-	case "hide":
-		r.Hide = append(r.Hide, what)
-	case "show":
-		r.Show = append(r.Show, what)
-	case "forget":
-		if !had {
-			return fmt.Errorf("there is no rule for %s", what)
+		switch verb {
+		case "allow":
+			r.Allow = append(r.Allow, what)
+		case "forbid":
+			r.Forbid = append(r.Forbid, what)
+		case "hide":
+			r.Hide = append(r.Hide, what)
+		case "show":
+			r.Show = append(r.Show, what)
+		case "forget":
+			if !had {
+				return fmt.Errorf("there is no rule for %s", what)
+			}
 		}
 	}
 	if err := a.save(r); err != nil {
@@ -222,6 +212,31 @@ func (a *app) change(verb, what string) error {
 	}
 	fmt.Fprintln(a.out, "Saved. It counts for agents you start from now on.")
 	return a.show()
+}
+
+// resolve turns one argument into the exact string a rule stores: an absolute,
+// symlink-resolved path for a path rule, or a tidied address otherwise.
+func (a *app) resolve(verb, what string) (string, error) {
+	path := verb == "hide" || verb == "show" || verb == "forget" && strings.ContainsAny(what, `/\~`)
+	if !path {
+		return shield.Tidy(what)
+	}
+	if what == "~" || strings.HasPrefix(what, "~/") {
+		what = a.home + what[1:]
+	}
+	var err error
+	if what, err = filepath.Abs(what); err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(what); err == nil {
+		what = real
+	} else if verb != "forget" {
+		return "", err
+	}
+	if home, _ := filepath.EvalSymlinks(a.home); verb == "show" && (home == what || strings.HasPrefix(home, strings.TrimSuffix(what, "/")+"/")) {
+		return "", errors.New("that would show your whole home folder")
+	}
+	return what, nil
 }
 
 func (a *app) show() error {
