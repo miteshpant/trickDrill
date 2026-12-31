@@ -92,15 +92,15 @@ brew install miteshpant/tap/trickdrill-shield
 
 ### A download, for Mac, Linux or Windows
 
-Take the file for your system from the [Releases](https://github.com/miteshpant/trickDrill/releases) page. In the names below, `0.1.1` is the version.
+Take the file for your system from the [Releases](https://github.com/miteshpant/trickDrill/releases) page. In the names below, `0.2.0` is the version.
 
 | System | File |
 | --- | --- |
-| Mac with an Apple chip (M1 or later) | `trickdrill_0.1.1_darwin_arm64.tar.gz` |
-| Mac with an Intel chip | `trickdrill_0.1.1_darwin_amd64.tar.gz` |
-| Linux | `trickdrill_0.1.1_linux_amd64.tar.gz`, or `arm64` |
-| Debian, Ubuntu | `trickdrill_0.1.1_amd64.deb`, or `arm64` |
-| Windows | `trickdrill_0.1.1_windows_amd64.zip`, or `arm64` |
+| Mac with an Apple chip (M1 or later) | `trickdrill_0.2.0_darwin_arm64.tar.gz` |
+| Mac with an Intel chip | `trickdrill_0.2.0_darwin_amd64.tar.gz` |
+| Linux | `trickdrill_0.2.0_linux_amd64.tar.gz`, or `arm64` |
+| Debian, Ubuntu | `trickdrill_0.2.0_amd64.deb`, or `arm64` |
+| Windows | `trickdrill_0.2.0_windows_amd64.zip`, or `arm64` |
 
 The shield has files of its own, `trickdrill-shield_...`, for Mac and Linux.
 
@@ -113,13 +113,13 @@ shasum -a 256 --ignore-missing --check SHA256SUMS
 With [GitHub's command-line tool](https://cli.github.com) you can also check that it was built from this code:
 
 ```bash
-gh attestation verify trickdrill_0.1.1_darwin_arm64.tar.gz --repo miteshpant/trickDrill
+gh attestation verify trickdrill_0.2.0_darwin_arm64.tar.gz --repo miteshpant/trickDrill
 ```
 
 **Then put it in a lasting place**, or it cannot run in the background. On Mac and Linux:
 
 ```bash
-tar -xzf trickdrill_0.1.1_darwin_arm64.tar.gz ./trickdrill ./trickdrill-server
+tar -xzf trickdrill_0.2.0_darwin_arm64.tar.gz ./trickdrill ./trickdrill-server
 ```
 
 ```bash
@@ -129,7 +129,7 @@ sudo mkdir -p /usr/local/bin && sudo install trickdrill trickdrill-server /usr/l
 On Debian and Ubuntu:
 
 ```bash
-sudo apt install ./trickdrill_0.1.1_amd64.deb
+sudo apt install ./trickdrill_0.2.0_amd64.deb
 ```
 
 On Windows, unpack the zip into a folder of your own that is in your `Path`, and use PowerShell. All commands are the same.
@@ -595,7 +595,7 @@ then put a limit on visits in front of it.
 To try it on your own machine:
 
 ```bash
-docker run -d --name trickdrill -p 127.0.0.1:8088:8088 -v trickdrill-data:/data ghcr.io/miteshpant/trickdrill-server:0.1.1 --listen :8088 --behind-proxy --url http://localhost:8088
+docker run -d --name trickdrill -p 127.0.0.1:8088:8088 -v trickdrill-data:/data ghcr.io/miteshpant/trickdrill-server:0.2.0 --listen :8088 --behind-proxy --url http://localhost:8088
 ```
 
 This shows the administrator token. Then open `http://localhost:8088`:
@@ -611,7 +611,7 @@ For other laptops it must use https. With your own certificate, in a folder `cer
 ```bash
 docker run -d --name trickdrill --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 8443:8443 -v trickdrill-data:/data -v "$PWD/certs:/certs:ro" \
-  ghcr.io/miteshpant/trickdrill-server:0.1.1 --listen :8443 \
+  ghcr.io/miteshpant/trickdrill-server:0.2.0 --listen :8443 \
   --url https://trickdrill.example.com:8443 --tls-cert /certs/cert.pem --tls-key /certs/key.pem
 ```
 
@@ -637,7 +637,7 @@ docker cp trickdrill:/data/backup.tdb .
 The image holds the same program as the download. To check that it was built from this code:
 
 ```bash
-gh attestation verify oci://ghcr.io/miteshpant/trickdrill-server:0.1.1 --repo miteshpant/trickDrill
+gh attestation verify oci://ghcr.io/miteshpant/trickdrill-server:0.2.0 --repo miteshpant/trickDrill
 ```
 
 ### Many laptops at once
@@ -952,16 +952,16 @@ Release files for Linux, Mac and Windows, with checksums, a parts list, Debian p
 formulas, in `dist/`. It publishes nothing:
 
 ```bash
-scripts/release.sh 0.1.1
+scripts/release.sh 0.2.0
 ```
 
 The server's image from those files, and a test that uses it (needs Docker, on Linux):
 
 ```bash
-scripts/image.sh 0.1.1 dist/0.1.1 && scripts/test-image.sh 0.1.1 dist/0.1.1
+scripts/image.sh 0.2.0 dist/0.2.0 && scripts/test-image.sh 0.2.0 dist/0.2.0
 ```
 
-A tag such as `v0.1.1` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
+A tag such as `v0.2.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
 Publishing it also updates Homebrew and the image. First write in [`CHANGELOG.md`](CHANGELOG.md)
 what changed: the release page shows that text, and without it the release stops.
 
