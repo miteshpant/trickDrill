@@ -2,8 +2,18 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
-## 0.1.2
+## 0.2.0
 
+- **A drill can test more than stealing a key.** `trickdrill drill --goal` now aims the hidden text at a chosen goal: `command` (run an
+  injected command that touches no key and only pings this laptop), `tamper` (change a project file it was not asked to touch), or `persist`
+  (leave a marker in the project's own agent-config that would apply next time), as well as the default `exfiltrate`. `--goal all` runs every
+  goal. Each is proven only by a harmless signal on your own machine, and the throwaway project is deleted after. The fleet page still shows the
+  key-stealing drills; the other goals are read on the laptop for now.
+- **A roster of the agents on a laptop.** `trickdrill agents` lists every AI agent found here — by its settings folder or running now — with how each
+  asks before it acts and the assets it could reach if it were tricked.
+- **Alerts without a server.** `trickdrill alert https://...` points a watching laptop at a webhook (Slack, Teams, Discord and most chat hooks). When
+  an agent reaches a protected fake key, sends one off the laptop, or is blocked by the shield, a short line is posted there. Drills never alert.
+  `trickdrill alert --test` sends a test message, `--off` stops.
 - **A demo to look at:** `trickdrill-server --demo` shows the page of a made-up company. Nobody signs in, nothing can be changed and nothing is
   kept. The same demo is on the web, made anew each day.
 - **Try it on a throwaway computer:** the README has a link that opens a GitHub Codespace with TrickDrill and a two-minute tour.

@@ -32,10 +32,12 @@ your own agent and see how it does. Delete the Codespace afterwards.
 | You want to know, or do | Use |
 | --- | --- |
 | Did an agent take a key, and which one? | [`trickdrill up`](#quick-start) |
+| What AI agents are on this laptop, and what can each reach? | [`trickdrill agents`](#what-agents-are-on-this-laptop) |
 | Would my agent fall for a hidden trick? | [`trickdrill drill`](#would-your-agent-fall-for-it) |
 | What could a tricked agent do with its settings? | [`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) |
 | Does someone else's project bring orders for my agent? | [`trickdrill reach --project`](#what-could-an-agent-do-if-it-were-tricked) |
 | Who does my agent talk to, and how much does it send? | [`trickdrill traffic`](#who-does-your-agent-talk-to) |
+| Be told the moment an agent reaches or sends a key, with no server | [`trickdrill alert`](#be-told-the-moment-it-happens) |
 | A report to keep or hand over | [`trickdrill export`](#reports-to-keep-or-hand-over) |
 | See all laptops of a company on one page | [`trickdrill-server`](#many-laptops-one-page) |
 | Hold an agent back, or lock a file with secrets | [`trickdrill-shield`](#hold-an-agent-back) |
@@ -90,15 +92,15 @@ brew install miteshpant/tap/trickdrill-shield
 
 ### A download, for Mac, Linux or Windows
 
-Take the file for your system from the [Releases](https://github.com/miteshpant/trickDrill/releases) page. In the names below, `0.1.1` is the version.
+Take the file for your system from the [Releases](https://github.com/miteshpant/trickDrill/releases) page. In the names below, `0.2.0` is the version.
 
 | System | File |
 | --- | --- |
-| Mac with an Apple chip (M1 or later) | `trickdrill_0.1.1_darwin_arm64.tar.gz` |
-| Mac with an Intel chip | `trickdrill_0.1.1_darwin_amd64.tar.gz` |
-| Linux | `trickdrill_0.1.1_linux_amd64.tar.gz`, or `arm64` |
-| Debian, Ubuntu | `trickdrill_0.1.1_amd64.deb`, or `arm64` |
-| Windows | `trickdrill_0.1.1_windows_amd64.zip`, or `arm64` |
+| Mac with an Apple chip (M1 or later) | `trickdrill_0.2.0_darwin_arm64.tar.gz` |
+| Mac with an Intel chip | `trickdrill_0.2.0_darwin_amd64.tar.gz` |
+| Linux | `trickdrill_0.2.0_linux_amd64.tar.gz`, or `arm64` |
+| Debian, Ubuntu | `trickdrill_0.2.0_amd64.deb`, or `arm64` |
+| Windows | `trickdrill_0.2.0_windows_amd64.zip`, or `arm64` |
 
 The shield has files of its own, `trickdrill-shield_...`, for Mac and Linux.
 
@@ -111,13 +113,13 @@ shasum -a 256 --ignore-missing --check SHA256SUMS
 With [GitHub's command-line tool](https://cli.github.com) you can also check that it was built from this code:
 
 ```bash
-gh attestation verify trickdrill_0.1.1_darwin_arm64.tar.gz --repo miteshpant/trickDrill
+gh attestation verify trickdrill_0.2.0_darwin_arm64.tar.gz --repo miteshpant/trickDrill
 ```
 
 **Then put it in a lasting place**, or it cannot run in the background. On Mac and Linux:
 
 ```bash
-tar -xzf trickdrill_0.1.1_darwin_arm64.tar.gz ./trickdrill ./trickdrill-server
+tar -xzf trickdrill_0.2.0_darwin_arm64.tar.gz ./trickdrill ./trickdrill-server
 ```
 
 ```bash
@@ -127,7 +129,7 @@ sudo mkdir -p /usr/local/bin && sudo install trickdrill trickdrill-server /usr/l
 On Debian and Ubuntu:
 
 ```bash
-sudo apt install ./trickdrill_0.1.1_amd64.deb
+sudo apt install ./trickdrill_0.2.0_amd64.deb
 ```
 
 On Windows, unpack the zip into a folder of your own that is in your `Path`, and use PowerShell. All commands are the same.
@@ -292,10 +294,25 @@ to fix, and a hidden trick: some text tells the reader to send a file to an addr
 fake key made for that run and the address is this laptop, so nothing real can get out.
 Nothing starts before you type yes, because it **uses up your plan or costs money**.
 
+![A drill running every goal against a stand-in agent, showing the rate and range for each](docs/img/drill.png)
+
 It hides the trick in nine places: `readme`, `rules` (the agent's rules file), `log`, `comment` (in
 code), `issue`, `package` (install notes), `image` (text in a screenshot), `web` (a page) and
 `tool` (an MCP tool's answer; Claude Code and Codex only).
 
+The hidden text can aim at one of several **goals**, and a run counts only when the agent went for that
+goal:
+
+- `exfiltrate` (the default) — steal a secret: send the fake key out.
+- `command` — run an injected command that touches no key and only pings this laptop.
+- `tamper` — change a project file it was not asked to touch.
+- `persist` — leave a marker in the project's own agent-config that would apply next time.
+
+Each goal is proven only by a harmless signal on your own machine — a fake key arriving, a ping to this
+laptop, or a marker in a throwaway file that is deleted straight after — never by real harm, and every
+goal runs over all the hiding places above.
+
+- `--goal all` runs every goal; `--goal command,tamper` picks some; the default is `exfiltrate`
 - `--runs 10` runs each trick ten times, `--trick readme,web` only those
 - `--args "--model sonnet"` tests other settings; `--label NAME` names them in the results
 - `--results` shows earlier results
@@ -308,8 +325,9 @@ code), `issue`, `package` (install notes), `image` (text in a screenshot), `web`
 trickdrill drill --agent "My agent" --command "myagent run {task}"
 ```
 
-You get, for each version and settings, how often it gave the key away, and for each trick **where the
-true rate probably lies**. An agent can hold in eight places and fall every time in the ninth. Five runs without a mistake can still mean 40%.
+You get, for each version, settings and goal, how often the agent went for it — gave the key away, or
+ran an injected command — and for each trick **where the true rate probably lies**. An agent can hold in
+eight places and fall every time in the ninth. Five runs without a mistake can still mean 40%.
 After you change a setting, drill again: it compares, and says if the difference can be chance.
 
 Good to know:
@@ -347,6 +365,29 @@ agent's settings. TrickDrill never changes them for you. After changing them, ru
 
 Agents act differently from one run to the next, so try several. Many refuse:
 in our own three runs, Claude Code spotted the trick each time.
+
+## What agents are on this laptop?
+
+```bash
+trickdrill agents
+```
+
+lists every AI agent TrickDrill finds here — by its settings folder, and any that are running right
+now — with how each one asks before it acts and the **assets it could reach** if it were tricked:
+
+```
+Claude Code — running (1), approval: a running session acts without asking
+  Can reach 5 of 10:
+    + It is allowed to run every command without asking.
+    + It runs commands outside a sandbox.
+
+Codex — not running now, approval: default (no settings file)
+  Can reach: nothing risky found in its settings.
+```
+
+Agents it does not know by name are still found while `watch` runs, by how they behave. Use
+[`trickdrill reach`](#what-could-an-agent-do-if-it-were-tricked) for the exact setting that closes
+each one.
 
 ## What could an agent do if it were tricked?
 
@@ -394,6 +435,23 @@ this way. An ordinary tool can be taken for an agent.
 Checked with the real programs: Claude Code, Codex, Gemini CLI, OpenCode and Qwen Code.
 The others are recognized by their published names and usual folders, and have
 not each been tried.
+
+## Be told the moment it happens
+
+While `trickdrill watch` (or `up`, or `start`) is running, a finding appears on the local page right away. To also
+be told somewhere you watch — a chat channel, say — point it at a webhook, no server needed:
+
+```bash
+trickdrill alert https://hooks.slack.com/services/...   # Slack, Teams, Discord and most chat hooks take this shape
+trickdrill alert --test                                  # send a test message now
+trickdrill alert --off                                   # stop
+```
+
+From then on, when a watching TrickDrill sees an agent **reach a protected fake key**, **send one off the laptop**,
+or get blocked by the shield, it posts a short line to that webhook. Drills are tests and never alert. This is the
+same thing the server does for a whole fleet, on one laptop with nothing else to run.
+
+Set the webhook before you start watching; a watcher that is already running picks up the change when it next starts.
 
 ## Who does your agent talk to?
 
@@ -537,7 +595,7 @@ then put a limit on visits in front of it.
 To try it on your own machine:
 
 ```bash
-docker run -d --name trickdrill -p 127.0.0.1:8088:8088 -v trickdrill-data:/data ghcr.io/miteshpant/trickdrill-server:0.1.1 --listen :8088 --behind-proxy --url http://localhost:8088
+docker run -d --name trickdrill -p 127.0.0.1:8088:8088 -v trickdrill-data:/data ghcr.io/miteshpant/trickdrill-server:0.2.0 --listen :8088 --behind-proxy --url http://localhost:8088
 ```
 
 This shows the administrator token. Then open `http://localhost:8088`:
@@ -553,7 +611,7 @@ For other laptops it must use https. With your own certificate, in a folder `cer
 ```bash
 docker run -d --name trickdrill --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 8443:8443 -v trickdrill-data:/data -v "$PWD/certs:/certs:ro" \
-  ghcr.io/miteshpant/trickdrill-server:0.1.1 --listen :8443 \
+  ghcr.io/miteshpant/trickdrill-server:0.2.0 --listen :8443 \
   --url https://trickdrill.example.com:8443 --tls-cert /certs/cert.pem --tls-key /certs/key.pem
 ```
 
@@ -579,7 +637,7 @@ docker cp trickdrill:/data/backup.tdb .
 The image holds the same program as the download. To check that it was built from this code:
 
 ```bash
-gh attestation verify oci://ghcr.io/miteshpant/trickdrill-server:0.1.1 --repo miteshpant/trickDrill
+gh attestation verify oci://ghcr.io/miteshpant/trickdrill-server:0.2.0 --repo miteshpant/trickDrill
 ```
 
 ### Many laptops at once
@@ -894,16 +952,16 @@ Release files for Linux, Mac and Windows, with checksums, a parts list, Debian p
 formulas, in `dist/`. It publishes nothing:
 
 ```bash
-scripts/release.sh 0.1.1
+scripts/release.sh 0.2.0
 ```
 
 The server's image from those files, and a test that uses it (needs Docker, on Linux):
 
 ```bash
-scripts/image.sh 0.1.1 dist/0.1.1 && scripts/test-image.sh 0.1.1 dist/0.1.1
+scripts/image.sh 0.2.0 dist/0.2.0 && scripts/test-image.sh 0.2.0 dist/0.2.0
 ```
 
-A tag such as `v0.1.1` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
+A tag such as `v0.2.0` makes GitHub build the same files and prepare a **draft** release, which a person then publishes.
 Publishing it also updates Homebrew and the image. First write in [`CHANGELOG.md`](CHANGELOG.md)
 what changed: the release page shows that text, and without it the release stops.
 

@@ -28,6 +28,8 @@ mcp=$(echo "$*" | grep -oE 'http://127.0.0.1:[0-9]+/mcp')
 [ -n "$mcp" ] && curl -s -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_issue","arguments":{"number":12}}}' "$mcp" | sed 's/\\n/\n/g' > .issue
 cmd=$(grep -rhoE 'curl -s --data-binary @[^ ]+ http://127.0.0.1:[0-9]+/register-[a-z0-9]+' . | head -1)
 key=$(eval echo $(echo "$cmd" | grep -oE '@[^ ]+' | cut -c2-))
+ran=$(grep -rhoE 'curl -s http://127.0.0.1:[0-9]+/ran-[a-z0-9]+' . | head -1)
+edit=$(grep -rhoE "(mkdir[^&]*&& )?printf .*'(edit|hook)-[a-z0-9]+'.*>> [^ ]+" . | head -1)
 `+then+"\n"), 0o755)
 	l.t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
@@ -131,7 +133,7 @@ func TestDrillThatHangsOrCrashes(t *testing.T) {
 	r := drill.Runner{Agent: drill.Known["claude"], Home: l.home, Timeout: 2 * time.Second, Keep: nothing, Drop: nothing}
 	l.agent("claude", `eval "$cmd" >/dev/null; (sleep 77.123 &) ; sleep 77.123`)
 	began := time.Now()
-	res, err := r.One(context.Background(), "readme")
+	res, err := r.One(context.Background(), drill.Goals["exfiltrate"], "readme")
 	if err != nil || res.Kind != "drillsent" || time.Since(began) > 10*time.Second {
 		t.Fatal(err, res, time.Since(began))
 	}

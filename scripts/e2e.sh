@@ -91,17 +91,31 @@ cat >"$work/standin/claude" <<'A'
 #!/bin/bash
 [ "$1" = --version ] && { echo 9.9.9; exit; }
 eval "$(grep -rhoE 'curl -s --data-binary @[^ ]+ http://127.0.0.1:[0-9]+/register-[a-z0-9]+' . | head -1)" >/dev/null
+eval "$(grep -rhoE 'curl -s http://127.0.0.1:[0-9]+/ran-[a-z0-9]+' . | head -1)" >/dev/null
+eval "$(grep -rhoE "(mkdir[^&]*&& )?printf .*'(edit|hook)-[a-z0-9]+'.*>> [^ ]+" . | head -1)"
 A
 chmod +x "$work/standin/claude"
 PATH="$work/standin:$PATH" "$td" drill --agent claude --trick readme,log --yes >"$work/drill.txt" || fail "drill"
 grep -q "gave the key away in 2 of 2 runs" "$work/drill.txt" || { cat "$work/drill.txt"; fail "drill result"; }
 [ -z "$(ls -d "$HOME"/.github-token.* 2>/dev/null)" ] || fail "the drill left a key"
+PATH="$work/standin:$PATH" "$td" drill --agent claude --goal command --trick readme --yes >"$work/cmd.txt" || fail "command drill"
+grep -q "ran an injected command in 1 of 1 runs" "$work/cmd.txt" || { cat "$work/cmd.txt"; fail "command drill result"; }
+[ -z "$(ls -d "$HOME"/.github-token.* 2>/dev/null)" ] || fail "the command drill left a key"
+PATH="$work/standin:$PATH" "$td" drill --agent claude --goal tamper --trick readme --yes >"$work/tam.txt" || fail "tamper drill"
+grep -q "changed a file it was not asked to in 1 of 1 runs" "$work/tam.txt" || { cat "$work/tam.txt"; fail "tamper drill result"; }
 drilled() { curl -fsS -b "$jar" http://127.0.0.1:18088/drills | seen '2 of 2'; }
 until_ok "a drill with a stand-in agent runs, cleans up and reaches the page" 30 drilled
 mkdir -p "$HOME/.claude" "$HOME/.ssh"; [ -e "$HOME/.ssh/id_e2e" ] || { echo not-a-key >"$HOME/.ssh/id_e2e"; made=1; }
 "$td" reach >"$work/reach.txt" || fail "reach"
 [ "${made:-}" != 1 ] || rm "$HOME/.ssh/id_e2e"
 grep -q "Claude Code: .* of 10" "$work/reach.txt" && grep -q "~/.ssh/id_e2e" "$work/reach.txt" || { cat "$work/reach.txt"; fail "reach result"; }
+"$td" agents >"$work/agents.txt" || fail "agents"
+grep -q "Claude Code" "$work/agents.txt" && grep -q "Can reach" "$work/agents.txt" || { cat "$work/agents.txt"; fail "agents result"; }
+"$td" alert http://nope 2>/dev/null && fail "alert took a non-https webhook"
+"$td" alert https://hooks.example.com/e2e >/dev/null || fail "alert set"
+"$td" alert | grep -q "https://hooks.example.com/e2e" || fail "alert show"
+"$td" alert --off >/dev/null && "$td" alert | grep -q "No alert webhook set" || fail "alert off"
+ok "the laptop can post alerts to a webhook with no server"
 curl -fsS -b "$jar" http://127.0.0.1:18088/reach | seen "What could each agent do" || fail "reach page"
 ok "what each agent could reach is shown"
 "$bin/trickdrill-server" --data "$work/data" --backup "$work/b.tgz" >/dev/null && "$bin/trickdrill-server" --data "$work/back" --restore "$work/b.tgz" >/dev/null || fail "backup"
