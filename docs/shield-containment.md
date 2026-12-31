@@ -46,10 +46,19 @@ system cannot build the namespaces (for example inside a container that forbids 
 These are the places where the wall is thinner than the rest, or where the current behaviour is worth stating plainly
 rather than leaving to be discovered.
 
-1. **macOS keychain is readable.** The profile allows read of `~/Library/Keychains` (`guard_darwin.go`). The keychain
-   files are encrypted and unlocking them needs a separate prompt the sandboxed agent does not get, but this is still a
-   named allow-through. Before narrowing it, confirm nothing the agent legitimately needs (its own stored sign-in) reads
-   from there; a narrowing that breaks the agent's auth is worse than the exposure of an encrypted store.
+1. **macOS keychain is readable, on purpose.** The profile allows read of `~/Library/Keychains` (`guard_darwin.go`)
+   because an agent's own sign-in may live there — a subscription token, for instance — and it must reach it to work
+   (`SHIELD.md` says as much). This is a narrow, encrypted surface rather than an open door:
+   - The agent reaches keychain *items* through `securityd` (the `com.apple.SecurityServer` and
+     `com.apple.securityd.xpc` mach services the profile allows), and `securityd` enforces each item's own access
+     list — an item the agent was not granted still prompts, or is refused, inside the sandbox.
+   - The file-read allow covers the encrypted keychain database itself. Reading those bytes while the keychain is not
+     unlocked for that item yields nothing usable.
+   - It cannot be narrowed to a path: a credential is an item *inside* `login.keychain-db`, not a file of its own.
+
+   Whether the direct file-read could be dropped altogether, leaving only the `securityd` path, is a macOS-only
+   experiment not yet run — and not runnable on Linux. Until it is, the allow stays, documented here rather than
+   assumed to be either safe or needed.
 2. **Linux home writes land in a throwaway.** Because the real home is not bound, a write to `~/.bashrc` or a user
    service file *succeeds into a copy that is discarded when the run ends* — it does not reach the real home and does not
    persist. The outcome (no persistence) is correct, but the write is not refused, so a test must assert *non-persistence*
