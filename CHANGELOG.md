@@ -2,6 +2,12 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.2.1
+
+- **Hide several files or folders in one command.** `trickdrill-shield hide A B C` now takes more than one path at a time, and so do `show`,
+  `allow`, `forbid` and `forget`. If any one path is wrong the whole command stops and nothing is set, so a typo in the third folder cannot
+  half-apply the first two.
+
 ## 0.2.0
 
 - **A drill can test more than stealing a key.** `trickdrill drill --goal` now aims the hidden text at a chosen goal: `command` (run an

@@ -493,6 +493,14 @@ trickdrill-shield run -- claude
 
 At the end it lists what was reached, what was blocked and how to allow it, and files that changed and could start programs later.
 It holds only agents you start with it, and cannot tell what is sent to an address you allow. It is new: try it on work that can wait.
+
+To keep particular files or folders out of its reach, hide them — name one, or several in the same command:
+
+```bash
+trickdrill-shield hide ~/.aws ~/clients ~/taxes-2025.pdf
+```
+
+`trickdrill-shield forget` takes a rule back, and `trickdrill-shield rules` shows what is hidden and allowed.
 It can also lock a file with secrets, so that a stolen copy is useless without its key. While it is unlocked, every program can read it.
 **Without the key nobody can open it, not even us**, so keep the key in your password manager:
 
