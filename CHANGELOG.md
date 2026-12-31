@@ -2,6 +2,12 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.3.0
+
+- **Written down exactly what the shield blocks.** A new containment reference lists every way a tricked agent might try
+  to reach past its project — read other secrets, write where it should not, persist, or reach the network — and where
+  each one is stopped on Linux and on macOS, with the gaps named rather than assumed away.
+
 ## 0.2.1
 
 - **Hide several files or folders in one command.** `trickdrill-shield hide A B C` now takes more than one path at a time, and so do `show`,

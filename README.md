@@ -514,7 +514,7 @@ trickdrill-shield unlock .env
 
 If `trickdrill` runs too, the page shows how many agents ran behind the shield and what was blocked, as numbers. A company can put a
 policy on each laptop with its own software for managing them.
-[What it does and does not do](docs/SHIELD.md).
+[What it does and does not do](docs/SHIELD.md), and [exactly what it blocks, and how, on each system](docs/shield-containment.md).
 
 ## Network
 
