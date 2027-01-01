@@ -44,6 +44,21 @@ can be in there. Git does not take that folder, and the guard hides it.
 It takes ordinary files up to 1 MB, on macOS and Linux, on disks that know hard links (not exFAT). Locked files are in the [Rewrap](https://github.com/miteshpant/rewrap) format with AES-256-GCM; the key goes through
 PBKDF2-SHA256 with 1,000,000 rounds (recipient type `pbkdf2-sha256-1m`, which only this program opens for now). Behind the guard, `*.rwp` files are hidden.
 
+## In a container
+
+The guard above fences a process the shield starts on the host; it does not reach into a container the shield did not start. To
+fence an agent that runs in a container, `trickdrill-shield containerize --image IMG -- claude` prints a `docker run` command that
+carries the same policy onto an image you supply: the project bound in read-write, the root read-only, hidden paths masked,
+privileges dropped, and a minimal environment that leaks nothing about you or the machine. It prints the command and runs nothing
+itself.
+
+    cd my-project
+    trickdrill-shield containerize --image node:20 -- claude -p "fix the test"
+
+For now the network is cut outright (`--network none`): good for a drill or offline work, but the agent cannot reach its own maker,
+because allowing only chosen hosts in a container needs a proxy that is not built yet. What this does and does not cover, and how to
+check it on a Docker host, is in [the shield and containers](shield-containers.md).
+
 ## For a company
 
 Your software for managing laptops (Intune, Jamf and others) can put a policy on each. TrickDrill's server cannot: it sends laptops nothing.

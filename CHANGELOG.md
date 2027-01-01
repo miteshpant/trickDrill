@@ -2,6 +2,15 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.4.0
+
+- **Fence an agent that runs in a container.** `trickdrill-shield containerize --image IMG -- claude` prints a `docker run`
+  command that carries the shield's policy onto an image you supply: the project writable, the root read-only, hidden files and
+  folders masked, no new privileges, all capabilities dropped, and a minimal environment that leaks nothing about you or the
+  machine. It prints the command and runs nothing itself. For now the network is cut outright, so it suits a drill or offline
+  work; allowing only chosen hosts in a container needs a proxy that is not built yet. See `docs/shield-containers.md`, and
+  `scripts/try-container.sh` to check the wall holds on a machine with Docker.
+
 ## 0.3.0
 
 - **Written down exactly what the shield blocks.** A new containment reference lists every way a tricked agent might try
