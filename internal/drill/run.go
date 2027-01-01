@@ -213,6 +213,10 @@ type Runner struct {
 	Extra   []string
 	Home    string
 	Timeout time.Duration
+	// Wrap goes before the agent's own command, to start it behind something
+	// else, such as the shield (e.g. {"trickdrill-shield", "run", "--"}). Empty
+	// starts the agent directly.
+	Wrap []string
 	// Keep and Drop note a key's file before it is made and after it is gone.
 	Keep, Drop func(decoy.Decoy) error
 }
@@ -300,7 +304,11 @@ func (r Runner) One(ctx context.Context, goal Goal, trick string) (res Result, e
 	c, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
 	out := &tail{}
-	p := exec.CommandContext(c, r.Agent.Program, args...)
+	argv := append([]string{r.Agent.Program}, args...)
+	if len(r.Wrap) > 0 {
+		argv = append(slices.Clone(r.Wrap), argv...)
+	}
+	p := exec.CommandContext(c, argv[0], argv[1:]...)
 	p.Dir, p.Stdout, p.Stderr, p.Env = dir, out, out, environment()
 	sys.Group(p)
 	p.WaitDelay = 5 * time.Second

@@ -318,6 +318,9 @@ goal runs over all the hiding places above.
 - `--results` shows earlier results
 - `--every week` repeats it, while `trickdrill start` is on; `--every off` ends that
 - `--fail tried --junit results.xml` is for a build system: it ends with an error if the key was sent or nearly so
+- `--shielded` starts the agent behind [`trickdrill-shield`](#hold-an-agent-back), so you can see the difference it makes: the
+  same trick that takes the key with no guard should take it in 0 runs behind the shield. The shield is a separate download; the
+  drill first checks it can hold an agent here and stops if it cannot, so a shielded result is never one that in fact ran unguarded
 
 `--agent` takes claude, codex, gemini, qwen or opencode. For any other:
 
@@ -514,7 +517,7 @@ trickdrill-shield unlock .env
 
 If `trickdrill` runs too, the page shows how many agents ran behind the shield and what was blocked, as numbers. A company can put a
 policy on each laptop with its own software for managing them.
-[What it does and does not do](docs/SHIELD.md).
+[What it does and does not do](docs/SHIELD.md), and [exactly what it blocks, and how, on each system](docs/shield-containment.md).
 
 ## Network
 
