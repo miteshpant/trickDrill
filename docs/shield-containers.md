@@ -61,6 +61,33 @@ prints, for example:
 It prints the command; you run it. It launches nothing itself, so it needs no
 special rights and is also a way to read the policy.
 
+## Filtered egress, as an opt-in
+
+The default cuts the network so the agent reaches nothing — strongest, and right
+for a drill or offline work, but the agent cannot reach its own maker either.
+`--allow-egress` trades that for a narrower opening:
+
+    trickdrill-shield containerize --allow-egress --image node:20 -- claude
+
+It prints a **docker compose** file with two services. The agent runs on an
+**internal** network with no route out at all; its only reachable peer is a
+**proxy sidecar** that runs `trickdrill-shield proxy` on a second network. The
+proxy is the shield's own meter: it allows the agent's maker and the hosts you
+`allow`, and refuses the rest. So the agent can reach its API, but a rogue one
+cannot slip past — there is no other way out to slip to.
+
+    docker compose -f fence.yml run --rm agent
+
+This is **weaker than `--network none`**, on purpose: egress exists, through one
+controlled door, rather than not at all. The proxy binary is run inside the
+sidecar, so it must be a static build (the released one is) or the image must
+match its libc.
+
+Verified on Docker with a probe in place of the agent: a direct connection out
+was refused (no route), an allowed host was let through the proxy, and a
+forbidden one came back `403 blocked by trickdrill-shield`.
+[`scripts/try-egress.sh`](../scripts/try-egress.sh) reproduces it.
+
 ## What is enforced, and what is still open
 
 **Enforced, and tested without a runtime:** the read-only root; the project and
@@ -68,18 +95,13 @@ agent folders writable and nothing else; hidden paths masked; non-root, no
 new privileges, all capabilities dropped; and a minimal environment that carries
 no secret and nothing that names the person or the machine.
 
-**Open, and not to be assumed:**
+**Still open, not to be assumed:**
 
-1. **Egress is cut, not filtered.** The command uses `--network none`: the agent
-   reaches nothing at all. That proves exfiltration is blocked, but it also means
-   the agent cannot reach its own maker, so it is only useful offline (a drill,
-   or work that needs no network). Allowing the maker and your allowed hosts —
-   but nothing else — needs a proxy in front, as the host shield has. That proxy
-   is not built yet; until it is, the choice is all or nothing.
-2. **Containment is proven by running it, not by reading the spec.** It has been
-   run on Docker and held (above), but that is one runtime and one image. On any
-   other runtime or image, run [`scripts/try-container.sh`](../scripts/try-container.sh)
+1. **Containment is proven by running it, not by reading the spec.** Both fences
+   have been run on Docker and held, but that is one runtime and one image. On
+   any other, run [`scripts/try-container.sh`](../scripts/try-container.sh) (cut
+   network) or [`scripts/try-egress.sh`](../scripts/try-egress.sh) (filtered)
    before trusting the fence there.
-3. **Running the shield *inside* a container** (rather than translating its
+2. **Running the shield *inside* a container** (rather than translating its
    policy) depends on that container allowing nested user namespaces, which many
    forbid. Not pursued here.

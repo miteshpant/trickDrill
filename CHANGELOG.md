@@ -2,6 +2,15 @@
 
 What changed in each version. The text for a version is also shown on its release page.
 
+## 0.5.0
+
+- **Let a fenced container reach its maker, and nothing else.** `trickdrill-shield containerize --allow-egress` now prints a
+  docker compose file that runs the agent on an internal network with no route out, beside a proxy sidecar that lets it reach its
+  maker and the hosts you allow and refuses the rest. The plain `containerize` still cuts the network outright (`--network none`),
+  which stays the default; `--allow-egress` is the opt-in for when the agent needs its API. It is weaker than no network — egress
+  exists, through one controlled door — but a rogue agent still cannot slip past it, because there is no other way out.
+  `scripts/try-egress.sh` checks the wall holds on a machine with Docker.
+
 ## 0.4.0
 
 - **Fence an agent that runs in a container.** `trickdrill-shield containerize --image IMG -- claude` prints a `docker run`
