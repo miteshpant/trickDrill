@@ -48,17 +48,18 @@ func find(ms []Mount, target string) (Mount, bool) {
 
 func TestContainerFencesTheFilesystem(t *testing.T) {
 	p, proj := layPlan(t)
-	s := p.Container(Which("agent"), Gate{}, []string{"PATH=/usr/bin"}, 1000, 1000, "node:20")
+	s := p.Container(Which("agent"), Gate{}, []string{"PATH=/usr/bin"}, 1000, 1000, "node:20", []string{"agent", "-p", "go"})
 	if !s.ReadonlyRoot || !s.DropCaps || !s.NoNewPrivs {
 		t.Error("privilege limits not all set:", s)
 	}
 	if s.User == "0:0" || s.User == "" {
 		t.Errorf("must not run as root: user=%q", s.User)
 	}
+	if !slices.Equal(s.Argv, []string{"agent", "-p", "go"}) {
+		t.Errorf("argv should be the command as named, not a host path: %v", s.Argv)
+	}
 	want := map[string]MountKind{
 		proj:                                 Bind,    // the project is writable
-		filepath.Dir(proj) + "/.claude":      Bind,    // the agent's own folder is writable
-		filepath.Dir(proj) + "/.nvm":         BindRO,  // a tool is read-only
 		filepath.Join(proj, ".git", "hooks"): BindRO,  // a file that runs later is read-only
 		filepath.Join(proj, "secrets"):       Sealed,  // a hidden folder is an empty read-only stand-in
 		filepath.Join(proj, ".env"):          EmptyRO, // a hidden file is an empty read-only stand-in
@@ -73,13 +74,19 @@ func TestContainerFencesTheFilesystem(t *testing.T) {
 			t.Errorf("%s: kind %d, want %d", target, m.Kind, kind)
 		}
 	}
+	// Nothing under the home folder is mounted into the container.
+	for _, gone := range []string{filepath.Dir(proj) + "/.claude", filepath.Dir(proj) + "/.nvm"} {
+		if _, ok := find(s.Mounts, gone); ok {
+			t.Errorf("a home path leaked into the container: %s", gone)
+		}
+	}
 }
 
 func TestContainerNetworkFollowsTheGate(t *testing.T) {
 	p, _ := layPlan(t)
 
 	// A known agent has a maker, plus an allowed host, minus a forbidden one.
-	s := p.Container(Which("claude"), Gate{Company: "Anthropic", Allow: []string{"docs.example.com", "evil.example.com"}, Forbid: []string{"evil.example.com"}}, nil, 1000, 1000, "node:20")
+	s := p.Container(Which("claude"), Gate{Company: "Anthropic", Allow: []string{"docs.example.com", "evil.example.com"}, Forbid: []string{"evil.example.com"}}, nil, 1000, 1000, "node:20", []string{"claude"})
 	if !s.AllowMaker {
 		t.Error("the maker should be allowed")
 	}
@@ -94,13 +101,13 @@ func TestContainerNetworkFollowsTheGate(t *testing.T) {
 	}
 
 	// Forbidding the maker's own company turns the maker off.
-	s = p.Container(Which("claude"), Gate{Company: "Anthropic", Forbid: []string{"Anthropic"}}, nil, 1000, 1000, "node:20")
+	s = p.Container(Which("claude"), Gate{Company: "Anthropic", Forbid: []string{"Anthropic"}}, nil, 1000, 1000, "node:20", []string{"claude"})
 	if s.AllowMaker {
 		t.Error("forbidding the maker should turn it off")
 	}
 
 	// An unknown agent with no rules can reach nothing: the network is cut.
-	s = p.Container(Which("agent"), Gate{}, nil, 1000, 1000, "node:20")
+	s = p.Container(Which("agent"), Gate{}, nil, 1000, 1000, "node:20", []string{"claude"})
 	if !s.Isolated() {
 		t.Error("an unknown agent with no allowed hosts should be isolated")
 	}
@@ -108,7 +115,7 @@ func TestContainerNetworkFollowsTheGate(t *testing.T) {
 
 func TestDockerArgsCarryTheFence(t *testing.T) {
 	p, proj := layPlan(t)
-	s := p.Container(Which("agent"), Gate{}, []string{"PATH=/usr/bin"}, 1000, 1000, "node:20")
+	s := p.Container(Which("agent"), Gate{}, []string{"PATH=/usr/bin"}, 1000, 1000, "node:20", []string{"agent", "-p", "go"})
 	args := s.DockerArgs()
 	line := strings.Join(args, " ")
 
@@ -123,9 +130,9 @@ func TestDockerArgsCarryTheFence(t *testing.T) {
 			t.Errorf("docker args miss %q\n%s", must, line)
 		}
 	}
-	// The image comes before the agent's command, and the command is last.
-	if args[len(args)-3] != p.Program && !slices.Contains(args, p.Program) {
-		t.Error("the agent command is not in the args:", line)
+	// The image comes before the agent command as named (no host path).
+	if !strings.Contains(line, s.Image+" agent -p go") {
+		t.Errorf("command not rendered after the image: %s", line)
 	}
 }
 
@@ -148,7 +155,7 @@ func TestContainerCarriesOnlyASafeEnvironment(t *testing.T) {
 		"CLAUDE_CODE_ACCOUNT_UUID=11111111-2222-3333-4444-555555555555",
 		"HARMLESS=yes",
 	}
-	s := p.Container(Which("claude"), Gate{}, env, 1000, 1000, "node:20")
+	s := p.Container(Which("claude"), Gate{}, env, 1000, 1000, "node:20", []string{"claude"})
 	joined := strings.Join(s.Env, "\n")
 	for _, leaked := range []string{
 		"GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "ghp_", "proxy.local",
