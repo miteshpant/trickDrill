@@ -18,11 +18,14 @@ whether a runtime is even present to test it.
   process that is already in a container, where the container's own settings
   permit it — many do not (a locked-down seccomp or `no-new-privileges` on the
   outer container can forbid nested user namespaces).
-- **No container runtime was available** to test the whole path end to end
-  (`docker` was present but its daemon was not running). So the in-container
-  behaviour below is **not yet proven**; it is to be run on a real Docker host.
-  The filesystem and privilege translation, and that no host environment leaks
-  into the container, are covered by unit tests that do not need a runtime.
+- **The whole path has since been run on Docker** (an `alpine` image) with a
+  hostile probe in place of the agent: the project's secret read back empty, the
+  network refused, the root not writable, the home folder not present. The probe
+  was contained. `scripts/try-container.sh` reproduces it. That run also caught a
+  bug worth naming: an earlier version passed the agent's *host* path as the
+  command and bound the host's own toolchains in — both wrong for a container,
+  since the image brings its own runtime and the home folder should not be there.
+  It now passes the command as named and mounts only the project.
 
 ## The model: translate the policy, do not smuggle the shield in
 
@@ -73,10 +76,10 @@ no secret and nothing that names the person or the machine.
    or work that needs no network). Allowing the maker and your allowed hosts —
    but nothing else — needs a proxy in front, as the host shield has. That proxy
    is not built yet; until it is, the choice is all or nothing.
-2. **Containment is not yet proven in a container.** The translation is
-   principled, but only running a hostile agent inside the container and watching
-   it fail shows the wall holds. Run [`scripts/try-container.sh`](../scripts/try-container.sh)
-   on a machine with Docker to check it.
+2. **Containment is proven by running it, not by reading the spec.** It has been
+   run on Docker and held (above), but that is one runtime and one image. On any
+   other runtime or image, run [`scripts/try-container.sh`](../scripts/try-container.sh)
+   before trusting the fence there.
 3. **Running the shield *inside* a container** (rather than translating its
    policy) depends on that container allowing nested user namespaces, which many
    forbid. Not pursued here.

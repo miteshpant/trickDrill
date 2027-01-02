@@ -54,28 +54,35 @@ type Mount struct {
 // The spec's network is off (Isolated) unless AllowMaker or Allowed is set, and
 // enforcing those needs the shield's proxy, which the plain runtime args do not
 // carry — so Isolated means provably no egress, and the rest is an open item.
-func (p *Plan) Container(who Agent, g Gate, env []string, uid, gid int, image string) ContainerSpec {
+// command is the agent and its arguments as the person named them (for example
+// {"claude", "-p", "go"}); the image resolves the program on its own PATH, so a
+// host path is not used here.
+func (p *Plan) Container(who Agent, g Gate, env []string, uid, gid int, image string, command []string) ContainerSpec {
 	s := ContainerSpec{
 		Image:        image,
 		WorkDir:      p.Project,
-		Argv:         append([]string{p.Program}, p.Args...),
+		Argv:         slices.Clone(command),
 		Env:          containerEnv(who, env),
 		User:         fmt.Sprintf("%d:%d", uid, gid),
 		ReadonlyRoot: true,
 		DropCaps:     true,
 		NoNewPrivs:   true,
 	}
-	// The project is writable; so are the agent's own folders.
+	// Only the project comes in, and only it is writable. The home folder is not
+	// mounted at all, so — as on the host — the rest of it is not there, and none
+	// of the host's own toolchains or config leak in; the image brings its own.
 	s.Mounts = append(s.Mounts, Mount{Bind, p.Project, p.Project})
-	for _, w := range p.Write[1:] {
-		s.Mounts = append(s.Mounts, Mount{Bind, w, w})
+	// Files inside the project that run later stay, but read-only.
+	for _, f := range p.Fixed {
+		if inside(f, p.Project) {
+			s.Mounts = append(s.Mounts, Mount{BindRO, f, f})
+		}
 	}
-	// Tools, the program, and files that run later are there but read-only.
-	for _, r := range slices.Concat(p.Read, p.Fixed) {
-		s.Mounts = append(s.Mounts, Mount{BindRO, r, r})
-	}
-	// Hidden paths become empty, read-only stand-ins, a folder or a file each.
+	// Hidden paths inside the project become empty, read-only stand-ins.
 	for _, h := range p.Hidden {
+		if !inside(h, p.Project) {
+			continue
+		}
 		kind := Sealed
 		if fi, err := os.Lstat(h); err == nil && !fi.IsDir() {
 			kind = EmptyRO

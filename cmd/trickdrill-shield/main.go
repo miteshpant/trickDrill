@@ -363,7 +363,7 @@ func (a *app) containerize(args []string) (int, error) {
 		fmt.Fprintln(a.err, "Shield: running as root here; the container will run as 1000:1000. The project must be writable by that user.")
 	}
 	g := shield.Gate{Company: who.Company, Allow: r.Allow, Forbid: r.Forbid}
-	spec := p.Container(who, g, os.Environ(), uid, gid, *image)
+	spec := p.Container(who, g, os.Environ(), uid, gid, *image, rest)
 	fmt.Fprintf(a.err, "Shield: %s sees %s and little else, with the root read-only.\n", who.Name, p.Project)
 	if !spec.Isolated() {
 		var names []string
