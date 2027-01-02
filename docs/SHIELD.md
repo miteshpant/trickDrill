@@ -55,8 +55,9 @@ itself.
     cd my-project
     trickdrill-shield containerize --image node:20 -- claude -p "fix the test"
 
-For now the network is cut outright (`--network none`): good for a drill or offline work, but the agent cannot reach its own maker,
-because allowing only chosen hosts in a container needs a proxy that is not built yet. What this does and does not cover, and how to
+By default the network is cut (`--network none`): good for a drill or offline work. `--allow-egress` instead prints a docker compose
+file where the agent runs on an internal network with no route out but a proxy sidecar, which lets it reach its maker and the hosts
+you allow and refuses the rest — weaker than no network at all, but the agent can work. What this does and does not cover, and how to
 check it on a Docker host, is in [the shield and containers](shield-containers.md).
 
 ## For a company

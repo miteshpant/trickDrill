@@ -88,11 +88,18 @@ func Start(through func(*url.URL) (*url.URL, error), gate Gate) (*Meter, error) 
 	return On(ln, through, gate), nil
 }
 
-// On is the same with a port that is open already.
+// On is the same with a port that is open already. It makes its own password.
 func On(ln net.Listener, through func(*url.URL) (*url.URL, error), gate Gate) *Meter {
 	b := make([]byte, 16)
 	rand.Read(b)
-	m := &Meter{Through: through, Gate: gate, pass: hex.EncodeToString(b), hosts: map[string]*count{}, open: map[net.Conn]bool{}, ln: ln}
+	return OnAs(ln, through, gate, hex.EncodeToString(b))
+}
+
+// OnAs is On with a chosen password. Use it when the meter is reached across a
+// network instead of on localhost, such as from another container, where the
+// caller must know the password in advance to hand it to the client.
+func OnAs(ln net.Listener, through func(*url.URL) (*url.URL, error), gate Gate, pass string) *Meter {
+	m := &Meter{Through: through, Gate: gate, pass: pass, hosts: map[string]*count{}, open: map[net.Conn]bool{}, ln: ln}
 	m.plain = &http.Transport{DisableCompression: true, Proxy: func(r *http.Request) (*url.URL, error) { return through(r.URL) }}
 	m.srv = &http.Server{Handler: m, ReadHeaderTimeout: 10 * time.Second}
 	go m.srv.Serve(m.ln)

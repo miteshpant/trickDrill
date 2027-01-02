@@ -531,8 +531,9 @@ docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
   node:20 claude -p 'fix the test'
 ```
 
-For now the network is cut outright; allowing chosen hosts in a container needs a proxy that is not built yet. See
-[the shield and containers](docs/shield-containers.md).
+By default the network is cut outright. To let the agent reach its maker and your allowed hosts but nothing else, add
+`--allow-egress`: it prints a docker compose file where the agent runs on an internal network with no way out but a proxy sidecar
+that enforces the allowlist — weaker than no network, but the agent can work. See [the shield and containers](docs/shield-containers.md).
 
 If `trickdrill` runs too, the page shows how many agents ran behind the shield and what was blocked, as numbers. A company can put a
 policy on each laptop with its own software for managing them.
