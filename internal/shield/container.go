@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +26,7 @@ type ContainerSpec struct {
 	Mounts       []Mount
 	Allowed      []string // hosts the agent should be able to reach (needs a proxy; see Isolated)
 	Forbid       []string // never reached, even if allowed
+	Company      string   // the agent's maker, always reachable through the proxy
 	AllowMaker   bool     // the agent's own maker should be reachable (needs a proxy)
 	User         string   // uid:gid to run as; never 0:0
 	ReadonlyRoot bool
@@ -90,6 +92,7 @@ func (p *Plan) Container(who Agent, g Gate, env []string, uid, gid int, image st
 		s.Mounts = append(s.Mounts, Mount{kind, "", h})
 	}
 	// Network: the maker, then the allowed names, with nothing that is forbidden.
+	s.Company = who.Company
 	s.AllowMaker = who.Company != ""
 	for _, a := range g.Allow {
 		if !slices.Contains(g.Forbid, a) && !slices.Contains(s.Allowed, a) {
@@ -140,6 +143,82 @@ func (s ContainerSpec) DockerArgs() []string {
 	}
 	a = append(a, s.Image)
 	return append(a, s.Argv...)
+}
+
+// Compose renders a docker compose file for filtered egress. The agent runs on
+// an internal network with no route out, so its only way to reach anything is
+// the proxy sidecar, which allows the maker and the allowed hosts and nothing
+// else. The filesystem fence is the same as DockerArgs. shieldBin is the host
+// path to trickdrill-shield, bound into the proxy to run there; a static build
+// runs on any image. pass is the proxy password, shared with the agent.
+func (s ContainerSpec) Compose(shieldBin string, port int, pass string) string {
+	q := func(v string) string { return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"` }
+	list := func(ss []string) string {
+		parts := make([]string, len(ss))
+		for i, v := range ss {
+			parts[i] = q(v)
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
+	}
+	var b strings.Builder
+	p := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
+	limits := func() {
+		p("    read_only: true\n    cap_drop: [ALL]\n    security_opt: [\"no-new-privileges:true\"]\n    user: %s\n", q(s.User))
+	}
+	pargs := []string{"proxy", "--port", strconv.Itoa(port)}
+	if s.Company != "" {
+		pargs = append(pargs, "--company", s.Company)
+	}
+	if len(s.Allowed) > 0 {
+		pargs = append(pargs, "--allow", strings.Join(s.Allowed, ","))
+	}
+	if len(s.Forbid) > 0 {
+		pargs = append(pargs, "--forbid", strings.Join(s.Forbid, ","))
+	}
+	url := fmt.Sprintf("http://trickdrill:%s@egress:%d", pass, port)
+
+	p("name: trickdrill-fence\n")
+	p("services:\n")
+	p("  egress: # the only way out; allows the maker and your allowed hosts, nothing else\n")
+	p("    image: %s\n", q(s.Image))
+	p("    entrypoint: [%s]\n", q("/trickdrill-shield"))
+	p("    command: %s\n", list(pargs))
+	p("    environment:\n      TRICKDRILL_SHIELD_PROXY_PASS: %s\n", q(pass))
+	p("    volumes:\n      - %s\n", q(shieldBin+":/trickdrill-shield:ro"))
+	p("    networks: [inside, outside]\n")
+	limits()
+	p("  agent: # only on the internal network, so the proxy is its sole route out\n")
+	p("    image: %s\n", q(s.Image))
+	p("    working_dir: %s\n", q(s.WorkDir))
+	p("    command: %s\n", list(s.Argv))
+	p("    depends_on: [egress]\n")
+	p("    networks: [inside]\n")
+	p("    environment:\n")
+	p("      HTTP_PROXY: %s\n", q(url))
+	p("      HTTPS_PROXY: %s\n", q(url))
+	p("      NO_PROXY: %s\n", q("localhost,127.0.0.1"))
+	for _, e := range s.Env {
+		k, v, _ := strings.Cut(e, "=")
+		p("      %s: %s\n", k, q(v))
+	}
+	p("    volumes:\n      - %s\n", q(s.WorkDir+":"+s.WorkDir))
+	for _, m := range s.Mounts {
+		switch m.Kind {
+		case BindRO:
+			p("      - %s\n", q(m.Source+":"+m.Target+":ro"))
+		case EmptyRO:
+			p("      - %s\n", q("/dev/null:"+m.Target+":ro"))
+		}
+	}
+	p("    tmpfs:\n      - %s\n", q("/tmp:rw,nosuid,nodev"))
+	for _, m := range s.Mounts {
+		if m.Kind == Sealed {
+			p("      - %s\n", q(m.Target+":ro,nosuid,nodev,mode=0555"))
+		}
+	}
+	limits()
+	p("networks:\n  inside:\n    internal: true\n  outside: {}\n")
+	return b.String()
 }
 
 // containerEnv builds a small, safe environment for the container rather than

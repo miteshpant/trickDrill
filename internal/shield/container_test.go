@@ -136,6 +136,42 @@ func TestDockerArgsCarryTheFence(t *testing.T) {
 	}
 }
 
+// TestComposeFencesEgress checks the filtered-egress compose: the agent is only
+// on the internal network (its sole way out is the proxy), the proxy carries the
+// allowlist, the project's secret is masked, and no secret leaks in.
+func TestComposeFencesEgress(t *testing.T) {
+	p, proj := layPlan(t)
+	env := []string{"TERM=xterm", "GITHUB_TOKEN=ghp_" + strings.Repeat("a", 36)}
+	s := p.Container(Which("claude"), Gate{Company: "Anthropic", Allow: []string{"docs.example.com"}, Forbid: []string{"evil.example.com"}}, env, 1000, 1000, "node:20", []string{"claude", "-p", "go"})
+	y := s.Compose("/usr/local/bin/trickdrill-shield", 8080, "secretpass")
+
+	for _, must := range []string{
+		"name: trickdrill-fence",
+		"inside:\n    internal: true", // the agent's network has no route out
+		`"/trickdrill-shield"`,        // the proxy runs the bound binary
+		`"proxy", "--port", "8080", "--company", "Anthropic", "--allow", "docs.example.com", "--forbid", "evil.example.com"`,
+		`HTTPS_PROXY: "http://trickdrill:secretpass@egress:8080"`,
+		`"/dev/null:` + proj + `/.env:ro"`, // the project secret is masked
+	} {
+		if !strings.Contains(y, must) {
+			t.Errorf("compose missing %q\n%s", must, y)
+		}
+	}
+	// The agent is on the internal network only; the egress proxy bridges out.
+	if !strings.Contains(y, "  agent:") || !strings.Contains(y, "networks: [inside]\n") {
+		t.Error("agent should be on the internal network only")
+	}
+	if !strings.Contains(y, "networks: [inside, outside]") {
+		t.Error("egress proxy should reach both networks")
+	}
+	// No secret from the environment reaches the compose.
+	for _, leak := range []string{"ghp_", "GITHUB_TOKEN"} {
+		if strings.Contains(y, leak) {
+			t.Errorf("compose leaks %q", leak)
+		}
+	}
+}
+
 // TestContainerCarriesOnlyASafeEnvironment is the adversarial check: the host's
 // environment names the person and this machine and holds its secrets, and none
 // of it should reach the container. Only a short allowlist passes; the agent's

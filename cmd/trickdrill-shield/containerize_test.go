@@ -80,6 +80,39 @@ func TestContainerizeNeedsAnImage(t *testing.T) {
 	}
 }
 
+func TestContainerizeAllowEgressPrintsCompose(t *testing.T) {
+	var out, errw bytes.Buffer
+	home := t.TempDir()
+	a := &app{home: home, rules: filepath.Join(home, "rules.json"), out: &out, err: &errw}
+	standInAgent(t)
+	project(t)
+	code, err := a.containerize([]string{"--allow-egress", "--image", "node:20", "--", "claude"})
+	if err != nil || code != 0 {
+		t.Fatalf("code=%d err=%v\n%s", code, err, errw.String())
+	}
+	y := out.String()
+	for _, must := range []string{"name: trickdrill-fence", "internal: true", `"proxy", "--port"`, "HTTPS_PROXY:"} {
+		if !strings.Contains(y, must) {
+			t.Errorf("compose missing %q:\n%s", must, y)
+		}
+	}
+	// the agent is on the internal network only
+	if !strings.Contains(y, "networks: [inside]\n") {
+		t.Errorf("agent not confined to the internal network:\n%s", y)
+	}
+}
+
+func TestProxyNeedsPortAndPassword(t *testing.T) {
+	a := &app{home: t.TempDir(), out: &bytes.Buffer{}, err: &bytes.Buffer{}}
+	if code, err := a.proxy(nil); err == nil || code == 0 {
+		t.Error("expected an error without --port")
+	}
+	t.Setenv("TRICKDRILL_SHIELD_PROXY_PASS", "")
+	if code, err := a.proxy([]string{"--port", "8080"}); err == nil || code == 0 {
+		t.Error("expected an error without the proxy password")
+	}
+}
+
 func TestContainerizeNeedsAnAgent(t *testing.T) {
 	var out, errw bytes.Buffer
 	home := t.TempDir()

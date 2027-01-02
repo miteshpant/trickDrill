@@ -4,6 +4,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -37,7 +39,9 @@ addresses you allow, and see only its project.
   trickdrill-shield run -- claude     start an agent behind the guard
   trickdrill-shield check             can this computer hold an agent? changes nothing
   trickdrill-shield containerize --image IMG -- claude
-                                      print a docker command that runs the agent fenced
+                                      print a docker command that runs the agent fenced;
+                                      --allow-egress prints a compose file that lets it
+                                      reach its maker and allowed hosts through a proxy
   trickdrill-shield rules             what is allowed and hidden
 
   trickdrill-shield allow NAME...     addresses, like docs.example.com or *.example.com,
@@ -103,6 +107,8 @@ func run(args []string) (int, error) {
 		return 0, a.check()
 	case "containerize":
 		return a.containerize(rest)
+	case "proxy":
+		return a.proxy(rest)
 	case "rules":
 		return 0, a.show()
 	case "lock", "unlock":
@@ -312,6 +318,7 @@ func (a *app) containerize(args []string) (int, error) {
 	fl := flag.NewFlagSet("containerize", flag.ContinueOnError)
 	fl.SetOutput(a.err)
 	image := fl.String("image", "", "the base image to run the agent in; it must carry the agent and its runtime")
+	egress := fl.Bool("allow-egress", false, "let the agent reach its maker and allowed hosts through a proxy sidecar, instead of cutting the network")
 	if err := fl.Parse(args); err != nil {
 		return 1, err
 	}
@@ -365,16 +372,86 @@ func (a *app) containerize(args []string) (int, error) {
 	g := shield.Gate{Company: who.Company, Allow: r.Allow, Forbid: r.Forbid}
 	spec := p.Container(who, g, os.Environ(), uid, gid, *image, rest)
 	fmt.Fprintf(a.err, "Shield: %s sees %s and little else, with the root read-only.\n", who.Name, p.Project)
+
+	if *egress {
+		// Filtered egress: an opt-in. The agent runs on an internal network and
+		// can reach nothing but the proxy sidecar, which allows the maker and the
+		// allowed hosts. Weaker than no network at all, but the agent can work.
+		if spec.Isolated() {
+			fmt.Fprintln(a.err, "Shield: note: nothing is allowed out, so --allow-egress still lets the agent reach only its maker. `allow NAME` opens more.")
+		}
+		self, err := os.Executable()
+		if err != nil {
+			return 1, err
+		}
+		b := make([]byte, 16)
+		rand.Read(b)
+		yaml := spec.Compose(self, 8080, hex.EncodeToString(b))
+		fmt.Fprintln(a.err, "Shield: this is a docker compose file. Save it and run: docker compose -f fence.yml run --rm agent")
+		fmt.Fprintln(a.err, "Shield: the agent has no route out but the proxy; it reaches the maker and what you allow, nothing else.")
+		fmt.Fprint(a.out, yaml)
+		return 0, nil
+	}
+
 	if !spec.Isolated() {
 		var names []string
 		if spec.AllowMaker {
 			names = append(names, who.Company)
 		}
 		names = append(names, spec.Allowed...)
-		fmt.Fprintf(a.err, "Shield: the network is cut (--network none); %s cannot be reached this way. Allowing hosts inside a container needs a proxy, which this does not set up yet.\n", strings.Join(names, ", "))
+		fmt.Fprintf(a.err, "Shield: the network is cut (--network none); %s is reachable only with --allow-egress, which routes it through a proxy.\n", strings.Join(names, ", "))
 	}
 	fmt.Fprintln(a.out, "docker "+shellJoin(spec.DockerArgs()))
 	return 0, nil
+}
+
+// proxy runs the egress proxy that a filtered-egress container uses: it reaches
+// the maker and the allowed hosts and refuses the rest. It is plumbing for the
+// `containerize --allow-egress` sidecar, not something to run by hand; it binds
+// all interfaces so the agent container can reach it across the internal
+// network, and takes its password from the environment so it is not on the
+// command line.
+func (a *app) proxy(args []string) (int, error) {
+	fl := flag.NewFlagSet("proxy", flag.ContinueOnError)
+	fl.SetOutput(a.err)
+	port := fl.Int("port", 0, "the port to listen on for the fenced container")
+	company := fl.String("company", "", "the agent's maker, always reachable")
+	allow := fl.String("allow", "", "hosts to allow, comma-separated")
+	forbid := fl.String("forbid", "", "hosts to forbid, comma-separated")
+	if err := fl.Parse(args); err != nil {
+		return 1, err
+	}
+	if *port <= 0 || *port > 65535 {
+		return 1, errors.New("say a port with --port")
+	}
+	pass := os.Getenv("TRICKDRILL_SHIELD_PROXY_PASS")
+	if pass == "" {
+		return 1, errors.New("set TRICKDRILL_SHIELD_PROXY_PASS to the proxy password")
+	}
+	g := shield.Gate{Company: *company, Allow: commaList(*allow), Forbid: commaList(*forbid)}
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", *port))
+	if err != nil {
+		return 1, err
+	}
+	through := func(u *url.URL) (*url.URL, error) { return http.ProxyFromEnvironment(&http.Request{URL: u}) }
+	m := traffic.OnAs(ln, through, g, pass)
+	defer m.Close()
+	fmt.Fprintf(a.err, "Shield: egress proxy on :%d; the maker and allowed hosts pass, the rest is refused.\n", *port)
+	held := make(chan os.Signal, 1)
+	signal.Notify(held, syscall.SIGINT, syscall.SIGTERM)
+	<-held
+	return 0, nil
+}
+
+// commaList splits a comma-separated flag into names, dropping blanks.
+func commaList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // shellJoin renders args as a command line, single-quoting any that are not a
