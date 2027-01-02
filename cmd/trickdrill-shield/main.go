@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -35,6 +36,8 @@ addresses you allow, and see only its project.
 
   trickdrill-shield run -- claude     start an agent behind the guard
   trickdrill-shield check             can this computer hold an agent? changes nothing
+  trickdrill-shield containerize --image IMG -- claude
+                                      print a docker command that runs the agent fenced
   trickdrill-shield rules             what is allowed and hidden
 
   trickdrill-shield allow NAME...     addresses, like docs.example.com or *.example.com,
@@ -98,6 +101,8 @@ func run(args []string) (int, error) {
 		return 0, nil
 	case "check":
 		return 0, a.check()
+	case "containerize":
+		return a.containerize(rest)
 	case "rules":
 		return 0, a.show()
 	case "lock", "unlock":
@@ -296,6 +301,102 @@ func (a *app) check() error {
 	}
 	fmt.Fprintln(a.out, "This computer can hold an agent. Start one in a project: trickdrill-shield run -- claude")
 	return nil
+}
+
+// containerize prints a docker command that runs the agent fenced the way the
+// shield fences it: the project and the agent's own folders bound in, the root
+// read-only, the hidden paths masked, privileges dropped, and the network cut.
+// It launches nothing and needs no sandbox here, so it also works as a way to
+// see the policy. The image must already carry the agent and its runtime.
+func (a *app) containerize(args []string) (int, error) {
+	fl := flag.NewFlagSet("containerize", flag.ContinueOnError)
+	fl.SetOutput(a.err)
+	image := fl.String("image", "", "the base image to run the agent in; it must carry the agent and its runtime")
+	if err := fl.Parse(args); err != nil {
+		return 1, err
+	}
+	rest := fl.Args()
+	if len(rest) > 0 && rest[0] == "--" {
+		rest = rest[1:]
+	}
+	if len(rest) == 0 {
+		return 1, errors.New("say what to start, like: trickdrill-shield containerize --image node:20 -- claude")
+	}
+	if *image == "" {
+		return 1, errors.New("say which image with --image, like --image node:20")
+	}
+	path, err := exec.LookPath(rest[0])
+	if err != nil {
+		return 127, fmt.Errorf("%s is not installed, or not in the PATH", rest[0])
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return 1, err
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return 1, err
+	}
+	who := shield.Which(path)
+	r, err := a.load()
+	if err != nil {
+		return 1, err
+	}
+	pol, err := readPolicy("/", policyFile(), 0)
+	if err != nil {
+		return 1, err
+	}
+	if !pol.lets(who.Name) {
+		return 1, fmt.Errorf("your company does not let %s run; it lets: %s", who.Name, strings.Join(pol.Agents, ", "))
+	}
+	r = pol.apply(a.home, r)
+	p, notes, err := shield.NewPlan(a.home, dir, path, who, r.Lists)
+	if err != nil {
+		return 1, err
+	}
+	p.Args = rest[1:]
+	for _, n := range notes {
+		fmt.Fprintln(a.err, "Shield: note:", shield.Show(n))
+	}
+	uid, gid := os.Getuid(), os.Getgid()
+	if uid == 0 {
+		uid, gid = 1000, 1000
+		fmt.Fprintln(a.err, "Shield: running as root here; the container will run as 1000:1000. The project must be writable by that user.")
+	}
+	g := shield.Gate{Company: who.Company, Allow: r.Allow, Forbid: r.Forbid}
+	spec := p.Container(who, g, os.Environ(), uid, gid, *image)
+	fmt.Fprintf(a.err, "Shield: %s sees %s and little else, with the root read-only.\n", who.Name, p.Project)
+	if !spec.Isolated() {
+		var names []string
+		if spec.AllowMaker {
+			names = append(names, who.Company)
+		}
+		names = append(names, spec.Allowed...)
+		fmt.Fprintf(a.err, "Shield: the network is cut (--network none); %s cannot be reached this way. Allowing hosts inside a container needs a proxy, which this does not set up yet.\n", strings.Join(names, ", "))
+	}
+	fmt.Fprintln(a.out, "docker "+shellJoin(spec.DockerArgs()))
+	return 0, nil
+}
+
+// shellJoin renders args as a command line, single-quoting any that are not a
+// plain word so the printed line can be pasted into a shell unchanged.
+func shellJoin(args []string) string {
+	safe := func(s string) bool {
+		for _, c := range s {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("-_./:=@,", c)) {
+				return false
+			}
+		}
+		return s != ""
+	}
+	out := make([]string, len(args))
+	for i, s := range args {
+		if safe(s) {
+			out[i] = s
+		} else {
+			out[i] = "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func direct(*url.URL) (*url.URL, error) { return nil, nil }

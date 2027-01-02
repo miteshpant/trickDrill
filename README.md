@@ -515,6 +515,25 @@ trickdrill-shield lock .env
 trickdrill-shield unlock .env
 ```
 
+To fence an agent that runs in a container, `trickdrill-shield containerize` prints a `docker run` command that carries the same
+policy onto an image you supply — the project writable, the root read-only, hidden paths masked, privileges dropped, and a minimal
+environment that leaks nothing about you or the machine:
+
+```bash
+trickdrill-shield containerize --image node:20 -- claude -p "fix the test"
+```
+
+```
+docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user 1000:1000 --network none --workdir /home/you/project --tmpfs /tmp:rw,nosuid,nodev \
+  -v /home/you/project:/home/you/project -v /dev/null:/home/you/project/.env:ro \
+  -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 -e TERM=xterm-256color -e TRICKDRILL_SHIELD=1 \
+  node:20 claude -p 'fix the test'
+```
+
+For now the network is cut outright; allowing chosen hosts in a container needs a proxy that is not built yet. See
+[the shield and containers](docs/shield-containers.md).
+
 If `trickdrill` runs too, the page shows how many agents ran behind the shield and what was blocked, as numbers. A company can put a
 policy on each laptop with its own software for managing them.
 [What it does and does not do](docs/SHIELD.md), and [exactly what it blocks, and how, on each system](docs/shield-containment.md).

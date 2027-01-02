@@ -1,0 +1,82 @@
+# The shield and containers
+
+The host shield fences an agent by putting the process it starts into namespaces
+of its own on the host. That wall belongs to that process: it does **not** reach
+into a container the shield did not start. This is the open question the
+[containment audit](shield-containment.md) named, worked here as far as it can be
+without a container runtime to hand.
+
+## What was tried, and what it showed
+
+The shield's Linux wall is built from user, mount and network namespaces. The
+question for a container was whether those can be built again *inside* one, and
+whether a runtime is even present to test it.
+
+- **Nested namespaces work** in an ordinary Linux environment: an unprivileged
+  user namespace with its own mount and network namespaces is created and a
+  tmpfs mounts inside it. So the mechanism the shield relies on is available to a
+  process that is already in a container, where the container's own settings
+  permit it — many do not (a locked-down seccomp or `no-new-privileges` on the
+  outer container can forbid nested user namespaces).
+- **No container runtime was available** to test the whole path end to end
+  (`docker` was present but its daemon was not running). So the in-container
+  behaviour below is **not yet proven**; it is to be run on a real Docker host.
+  The filesystem and privilege translation, and that no host environment leaks
+  into the container, are covered by unit tests that do not need a runtime.
+
+## The model: translate the policy, do not smuggle the shield in
+
+Rather than try to run the host shield inside a container, `trickdrill-shield
+containerize` expresses the **same policy** as the arguments to a container
+runtime, against an image the person supplies:
+
+| The shield on the host | The same, in a container |
+| --- | --- |
+| Only the project and the agent's folders are writable | those paths are bound in read-write; the root is `--read-only` |
+| The rest of the home folder is not there | it is simply not bound in |
+| Hidden files and folders are masked | a hidden folder becomes an empty read-only tmpfs; a hidden file becomes `/dev/null`, read-only |
+| Runs as you, never root; no new privileges | `--user` non-root, `--cap-drop ALL`, `--security-opt no-new-privileges` |
+| Secrets and machine details are kept out of its environment | only a short allowlist passes (`TERM`, the agent's own settings); the host environment, which names you and this machine, is left out |
+| Reaches only its maker and what you allow | **open — see below** |
+
+The image must already carry the agent and its runtime; the command binds your
+project and the agent's own folders onto it.
+
+    cd my-project
+    trickdrill-shield containerize --image node:20 -- claude -p "fix the test"
+
+prints, for example:
+
+    docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
+      --user 1000:1000 --network none --workdir /home/you/project \
+      --tmpfs /tmp:rw,nosuid,nodev \
+      -v /home/you/project:/home/you/project \
+      -v /dev/null:/home/you/project/.env:ro \
+      -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 -e TERM=xterm-256color -e TRICKDRILL_SHIELD=1 \
+      node:20 claude -p 'fix the test'
+
+It prints the command; you run it. It launches nothing itself, so it needs no
+special rights and is also a way to read the policy.
+
+## What is enforced, and what is still open
+
+**Enforced, and tested without a runtime:** the read-only root; the project and
+agent folders writable and nothing else; hidden paths masked; non-root, no
+new privileges, all capabilities dropped; and a minimal environment that carries
+no secret and nothing that names the person or the machine.
+
+**Open, and not to be assumed:**
+
+1. **Egress is cut, not filtered.** The command uses `--network none`: the agent
+   reaches nothing at all. That proves exfiltration is blocked, but it also means
+   the agent cannot reach its own maker, so it is only useful offline (a drill,
+   or work that needs no network). Allowing the maker and your allowed hosts —
+   but nothing else — needs a proxy in front, as the host shield has. That proxy
+   is not built yet; until it is, the choice is all or nothing.
+2. **Containment is not yet proven in a container.** The translation is
+   principled, but only running a hostile agent inside the container and watching
+   it fail shows the wall holds. Run [`scripts/try-container.sh`](../scripts/try-container.sh)
+   on a machine with Docker to check it.
+3. **Running the shield *inside* a container** (rather than translating its
+   policy) depends on that container allowing nested user namespaces, which many
+   forbid. Not pursued here.
